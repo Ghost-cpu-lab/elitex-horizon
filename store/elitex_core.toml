@@ -14,9 +14,9 @@ Native Rust firearm engine built for Horizon (Minecraft 26.3), featuring:
 Requires the companion assets package (`elitex`). Code is 100% original Rust under MIT; original Elite X Quality Guns assets by Argos Williams (CurseForge).
 """
 authors = ["Wess2"]
-owners = ["SEU_USUARIO_GITHUB"]
+owners = ["Ghost-cpu-lab"]
 license = "MIT"
-source = "https://github.com/SEU_USUARIO_GITHUB/elitex-horizon"
+source = "https://github.com/Ghost-cpu-lab/elitex-horizon"
 icon = "icons/elitex_core.png"
 categories = ["equipment", "combat"]
 tags = ["guns", "weapons", "firearms", "3d", "vfx"]
