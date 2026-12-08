@@ -28,16 +28,6 @@ Para instalar em uma instância do Horizon (substitua `MINHA_INSTANCIA` pelo nom
 ./install.sh MINHA_INSTANCIA
 ```
 
-## Como publicar no GitHub e enviar para o Horizon Store
-1. Crie um repositório vazio no seu GitHub e envie esta pasta:
-   ```bash
-   git remote add origin https://github.com/SEU_USUARIO/elitex-horizon.git
-   git branch -M main
-   git push -u origin main
-   ```
-2. Crie uma **Release** (`v0.1.0`) no GitHub e anexe `dist/elitex_core-0.1.0.hmod` (e `dist/elitex-6.1.0.hmod` somente se tiver permissão por escrito do autor original — veja o aviso de licença abaixo).
-3. Use os manifests prontos em [`store/elitex_core.toml`](store/elitex_core.toml) e [`store/elitex.toml`](store/elitex.toml) para abrir o Pull Request em [`horizon-rust/horizon-mods`](https://github.com/horizon-rust/horizon-mods).
-
 ## Créditos e Licença
 - **Código Rust (engine, renderizador 3D, animações, VFX, bancada e ferramentas):** MIT — por **Wess2**.
 - **Mod original e assets (*Elite X Quality Guns*):** **Argos Williams / ElitexUltraStudios** ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns)), licença *All Rights Reserved, Creative Commons Attribution*.
