@@ -6,6 +6,12 @@ Port completo em Rust do **Elite X Quality Guns** para o **[Horizon](https://pla
 
 ## Instalação fácil pelo Horizon Launcher (sem terminal / sem código)
 
+### Opção 1 — Pela loja oficial do Horizon (quando aprovado no registro)
+1. Abra o **Horizon Launcher** e selecione sua instância.
+2. Vá em **Mods → Horizon** e pesquise **Elite X Quality Guns**.
+3. Clique em **Install** → **Build** → **Play**!
+
+### Opção 2 — Direto do GitHub (funciona agora mesmo!)
 1. Abra o **Horizon Launcher** e selecione sua instância.
 2. Vá na aba **Mods** e clique em **Add from GitHub** (*Adicionar do GitHub*).
 3. Cole este link:
@@ -15,8 +21,6 @@ Port completo em Rust do **Elite X Quality Guns** para o **[Horizon](https://pla
 4. Aceite o aviso de mod nativo, clique em **Install** → **Build** → **Play**!
 
 > **Dica:** se o launcher avisar que *"mod tools aren't ready yet"* porque a instância está em uma versão `-mirror`, troque a versão da instância para **`nightly-2026-12-06-11cd443`** e clique em **Build** novamente.
-
-*(Se o mod já estiver disponível na aba **Mods → Horizon**, basta pesquisar **Elite X Quality Guns**, clicar em **Instalar → Build → Jogar**!)*
 
 ## O que está incluído
 - **47 armas 3D** com modelos Bedrock `.geo.json`, texturas UV, braços do jogador alinhados e peças `*_illuminated` que brilham no escuro
