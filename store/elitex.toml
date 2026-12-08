@@ -1,29 +1,37 @@
 id = "elitex"
-kind = "mod"
-name = "Elite X Quality Guns (Assets)"
-summary = "Content package (47 firearms, 20 ammos, 16 attachments, 3D Gun Smith Table, models, textures, animations, and 571 sounds) for elitex_core."
+kind = "native-mod"
+name = "Elite X Quality Guns"
+summary = "47 3D firearms, Bedrock animations, ADS sights, kinetic ballistics, 3D shell ejection, VFX, 571 sounds, and interactive 3D Gun Smith Table — all in one package."
 description = """
-Companion content & assets package for **Elite X Quality Guns (Engine)** (`elitex_core`).
+Complete Rust port of **Elite X Quality Guns** for Horizon (Minecraft 26.3), packaged as a single native `.hmod` with code and content together:
 
-Original mod by **Argos Williams (ElitexUltraStudios)**:
-https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns
+- **47 3D firearms** with Bedrock `.geo.json` models, UV textures, aligned player arms, and fullbright `*_illuminated` parts
+- **Kinetic ballistics** (muzzle velocity, gravity, drag, damage falloff, piercing, headshots, armor-piercing damage split)
+- **Bedrock animation state machine** (draw, shoot, tactical/empty/shell-by-shell reloads, bolt action, inspect, walk/run, fire selector, iron-sight ADS)
+- **Visual effects:** 2-layer fullbright muzzle flash, 3D spinning shell casings, 3D glowing tracers, plasma rings, lightning arcs, and impact particles
+- **Interactive 3D Gun Smith Table (`elitex:elitebench`)** with 9 category tabs and 83 recipes
+- **571 synchronized `.ogg` sounds**
+
+Native source mod: install it on the launcher's Mods page (or via **Add from GitHub**), press **Build**, and play.
+
+Original mod and assets (*Elite X Quality Guns*) by **Argos Williams (ElitexUltraStudios)** (https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns). Rust engine code is MIT by **Wess2**.
 
 NOTE BEFORE SUBMITTING TO horizon-rust/horizon-mods:
-1. Attach written permission from Argos Williams (original license: All Rights Reserved, Creative Commons Attribution).
-2. Because this file is ~74.5 MiB (above the 64 MiB auto-stage workflow limit), request manual staging by a maintainer or split audio/textures if needed.
+Attach written permission from Argos Williams (original assets license: All Rights Reserved, Creative Commons Attribution).
 """
-authors = ["Argos Williams", "Wess2"]
+authors = ["Wess2", "Argos Williams"]
 owners = ["Ghost-cpu-lab"]
-license = "All Rights Reserved"
+owner_ids = [225311113]
+license = "MIT"
 source = "https://github.com/Ghost-cpu-lab/elitex-horizon"
 icon = "icons/elitex.png"
 categories = ["equipment", "combat"]
-tags = ["guns", "weapons", "assets"]
+tags = ["guns", "weapons", "firearms", "3d", "vfx"]
 
 [[versions]]
-version = "6.1.0"
+version = "0.2.0"
 published = "2026-12-08"
 game = "26.3"
-file = "elitex-6.1.0.hmod"
-sha256 = "3fb089dc562bde4ec1f6fe7db304c2a7cb1d43d2390abfa878d33a3e5a5d9161"
-changelog = "Content package for Elite X Quality Guns v6.1 on Horizon 26.3."
+file = "elitex-0.2.0.hmod"
+sha256 = "44b3bfe6a2536a9419a3a407533ba38e2099a235322bb24b8984b74b2838a9f3"
+changelog = "Unified single-package native .hmod (29.9 MiB): Rust engine + all 47 3D firearms, animations, textures, 571 optimized .ogg sounds, and Gun Smith Table in one file. Pinned to Nightly 2026-12-06 (11cd443)."

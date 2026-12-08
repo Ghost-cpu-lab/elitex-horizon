@@ -71,33 +71,33 @@ pub fn channels() -> Option<&'static Channels> {
 pub fn register(r: &mut dyn Registrar) {
     let mut payloads = r.payload_handlers();
     let mut view = payloads.registrar("1");
-    let hit = view.play_to_client_typed::<HitMarker>(PayloadId("elitex_core:hit".into()), |value, _cx| {
+    let hit = view.play_to_client_typed::<HitMarker>(PayloadId("elitex:hit".into()), |value, _cx| {
         super::client::on_hit(value.head, value.kill);
         Ok(())
     });
-    let shot_vfx = view.play_to_client_typed::<ShotVfx>(PayloadId("elitex_core:shot_vfx".into()), |value, _cx| {
+    let shot_vfx = view.play_to_client_typed::<ShotVfx>(PayloadId("elitex:shot_vfx".into()), |value, _cx| {
         super::vfx::on_shot_vfx(&value);
         Ok(())
     });
-    let shoot = view.play_to_server_typed::<Shoot>(PayloadId("elitex_core:shoot".into()), |value, cx| {
+    let shoot = view.play_to_server_typed::<Shoot>(PayloadId("elitex:shoot".into()), |value, cx| {
         let player = cx.player().map_err(|e| format!("{e:?}"))?;
         let host = cx.server_host().map_err(|e| format!("{e:?}"))?;
         super::server::shoot(host, player, &value);
         Ok(())
     });
-    let reload = view.play_to_server_typed::<Reload>(PayloadId("elitex_core:reload".into()), |value, cx| {
+    let reload = view.play_to_server_typed::<Reload>(PayloadId("elitex:reload".into()), |value, cx| {
         let player = cx.player().map_err(|e| format!("{e:?}"))?;
         let host = cx.server_host().map_err(|e| format!("{e:?}"))?;
         super::server::start_reload(host, player, value.slot);
         Ok(())
     });
-    let fire_mode = view.play_to_server_typed::<NextFireMode>(PayloadId("elitex_core:fire_mode".into()), |value, cx| {
+    let fire_mode = view.play_to_server_typed::<NextFireMode>(PayloadId("elitex:fire_mode".into()), |value, cx| {
         let player = cx.player().map_err(|e| format!("{e:?}"))?;
         let host = cx.server_host().map_err(|e| format!("{e:?}"))?;
         super::server::next_fire_mode(host, player, value.slot);
         Ok(())
     });
-    let craft_bench = view.play_to_server_typed::<CraftBench>(PayloadId("elitex_core:craft_bench".into()), |value, cx| {
+    let craft_bench = view.play_to_server_typed::<CraftBench>(PayloadId("elitex:craft_bench".into()), |value, cx| {
         let player = cx.player().map_err(|e| format!("{e:?}"))?;
         let host = cx.server_host().map_err(|e| format!("{e:?}"))?;
         super::bench::craft_on_server(host, player, value.recipe_idx);

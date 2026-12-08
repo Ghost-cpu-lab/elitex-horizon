@@ -2,7 +2,7 @@
 //! - 3D Bedrock `.geo.json` Block Entity renderer (`BenchPart`) with horizontal `facing` rotation
 //!   and `draw.keep()` geometry caching
 //! - Right-click interaction (`right_click_block`) opening a custom tactical crafting GUI
-//! - Interactive `ModScreen` (`elitex_core`) with 9 category tabs, scrollable recipe list, weapon
+//! - Interactive `ModScreen` (`elitex`) with 9 category tabs, scrollable recipe list, weapon
 //!   stats preview, live inventory ingredient counts, and clickable `FABRICAR` button
 //! - Authoritative server-side crafting handler (`craft_on_server`).
 
@@ -27,7 +27,7 @@ use super::catalog::catalog;
 use super::net::{self, CraftBench};
 use super::stack_nbt;
 
-const MOD_ID: &str = "elitex_core";
+const MOD_ID: &str = "elitex";
 const BENCH_BLOCK: &str = "elitex:elitebench";
 const BENCH_GEO: &str = "elitex:tacz/geo/block/elitebench.json";
 const BENCH_SPRITE: &str = "elitex:entity/tacz/block/uv/elitebench";
@@ -148,7 +148,7 @@ impl BlockEntityPart for BenchPart {
     }
 }
 
-/// Registers the `elitex_core:elitebench` block entity type & 3D renderer for `elitex:elitebench`.
+/// Registers the `elitex:elitebench` block entity type & 3D renderer for `elitex:elitebench`.
 pub fn register(r: &mut dyn Registrar) {
     let key = r
         .block_entity_type("elitebench")

@@ -14,7 +14,7 @@ mod hooks;
 /// A line in the game's log, marked as this mod's.
 #[macro_export]
 macro_rules! elog {
-    ($($arg:tt)*) => { eprintln!("[elitex_core] {}", format!($($arg)*)) };
+    ($($arg:tt)*) => { eprintln!("[elitex] {}", format!($($arg)*)) };
 }
 
 #[derive(Default)]

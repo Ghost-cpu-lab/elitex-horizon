@@ -1,7 +1,7 @@
-id = "elitex_core"
-name = "Elite X Quality Guns (Horizon)"
-version = "0.1.0"
-description = "The gun engine of the Elite X Quality Guns port: shooting, reloading, aiming, recoil and the guns' 3D models. Needs the elitex content mod made from your own copy of the pack."
+id = "elitex"
+name = "Elite X Quality Guns"
+version = "0.2.0"
+description = "Elite X Quality Guns for Horizon (Minecraft 26.3): 47 3D firearms, Bedrock animations, ADS sights, ballistics, 3D shell ejection, VFX, 571 sounds, and interactive 3D Gun Smith Table — all in one package."
 authors = ["Wess2"]
 # A native mod: Rust in src/, compiled by the launcher against the game build [native] pins.
 api = "0.2"

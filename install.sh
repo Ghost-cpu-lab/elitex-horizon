@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Instala o pacote de assets (elitex) e compila/instala o mod nativo (elitex_core)
-# em uma instância do Horizon Launcher.
+# Instala o pacote único (elitex-0.2.0.hmod) em uma instância do Horizon Launcher.
 # Uso: ./install.sh <nome-da-instancia> [versao-horizon]
 set -euo pipefail
 
@@ -27,54 +26,55 @@ if [ ! -d "$INST_DIR" ]; then
   exit 1
 fi
 
-MODS_DIR="${INST_DIR}/horizon-mods"
+NATIVE_DIR="${INST_DIR}/horizon-native-mods"
 MODS_TXT="${INST_DIR}/horizon-mods.txt"
-ASSETS_URL="https://github.com/Ghost-cpu-lab/elitex-horizon/releases/download/v0.1.0/elitex-6.1.0.hmod"
-ASSETS_FILE=""
+RELEASE_URL="https://github.com/Ghost-cpu-lab/elitex-horizon/releases/download/v0.2.0/elitex-0.2.0.hmod"
+HMOD_FILE=""
 
 for candidate in \
-  "$ROOT/dist/elitex-6.1.0.hmod" \
-  "$ROOT/elitex-6.1.0.hmod" \
-  "${HOME}/Downloads/elitex-6.1.0.hmod"
+  "$ROOT/dist/elitex-0.2.0.hmod" \
+  "$ROOT/elitex-0.2.0.hmod" \
+  "${HOME}/Downloads/elitex-0.2.0.hmod"
 do
   if [ -f "$candidate" ]; then
-    ASSETS_FILE="$candidate"
+    HMOD_FILE="$candidate"
     break
   fi
 done
 
-mkdir -p "$MODS_DIR"
+mkdir -p "$NATIVE_DIR"
 
-if [ -z "$ASSETS_FILE" ]; then
-  echo "[DOWNLOAD] elitex-6.1.0.hmod não encontrado localmente. Baixando da Release v0.1.0..."
+if [ -z "$HMOD_FILE" ]; then
+  echo "[DOWNLOAD] Baixando elitex-0.2.0.hmod da Release v0.2.0..."
   mkdir -p "$ROOT/dist"
-  ASSETS_FILE="$ROOT/dist/elitex-6.1.0.hmod"
-  if ! curl -fL --progress-bar "$ASSETS_URL" -o "$ASSETS_FILE"; then
-    rm -f "$ASSETS_FILE"
-    echo "[ERRO] Falha ao baixar elitex-6.1.0.hmod."
-    echo "Baixe manualmente em https://github.com/Ghost-cpu-lab/elitex-horizon/releases ou gere com tools/build_port.py."
+  HMOD_FILE="$ROOT/dist/elitex-0.2.0.hmod"
+  if ! curl -fL --progress-bar "$RELEASE_URL" -o "$HMOD_FILE"; then
+    rm -f "$HMOD_FILE"
+    echo "[ERRO] Falha ao baixar elitex-0.2.0.hmod."
+    echo "Você também pode instalar direto pelo Horizon Launcher: Mods -> Add from GitHub -> https://github.com/Ghost-cpu-lab/elitex-horizon"
     exit 1
   fi
 fi
 
-cp "$ASSETS_FILE" "$MODS_DIR/elitex.hmod"
-echo "[OK] Instalado $MODS_DIR/elitex.hmod"
+# Remove pacote antigo dividido para evitar conflito de ID
+rm -f "${INST_DIR}/horizon-mods/elitex.hmod" "${NATIVE_DIR}/elitex_core.hmod"
+
+cp "$HMOD_FILE" "${NATIVE_DIR}/elitex.hmod"
+echo "[OK] Instalado ${NATIVE_DIR}/elitex.hmod"
 
 touch "$MODS_TXT"
-for key in mod.elitex mod.elitex_core; do
-  if grep -q "^${key}:" "$MODS_TXT"; then
-    sed -i "s/^${key}:.*/${key}:true/" "$MODS_TXT"
-  else
-    echo "${key}:true" >> "$MODS_TXT"
-  fi
-done
+if grep -q "^mod\.elitex:" "$MODS_TXT"; then
+  sed -i "s/^mod\.elitex:.*/mod.elitex:true/" "$MODS_TXT"
+else
+  echo "mod.elitex:true" >> "$MODS_TXT"
+fi
 
-BUILD_ARGS=(native-build "$ROOT/native" --instance "$INSTANCE" --trust-native-code)
+BUILD_ARGS=(native-build --instance "$INSTANCE" --trust-native-code)
 if [ -n "$HORIZON_VERSION" ]; then
   BUILD_ARGS+=(--version "$HORIZON_VERSION")
 fi
 
-echo "[BUILD] Compilando e instalando elitex_core na instância '${INSTANCE}'..."
+echo "[BUILD] Compilando e instalando elitex na instância '${INSTANCE}'..."
 if ! horizon-launcher "${BUILD_ARGS[@]}"; then
   echo ""
   echo "[DICA] Se o erro mencionar 'mod tools ... aren't ready yet' (versão -mirror), rode especificando a versão oficial:"
@@ -82,4 +82,4 @@ if ! horizon-launcher "${BUILD_ARGS[@]}"; then
   exit 1
 fi
 
-echo "[OK] Elite X Quality Guns instalado e pronto na instância '${INSTANCE}'!"
+echo "[OK] Elite X Quality Guns v0.2.0 instalado e pronto na instância '${INSTANCE}'!"

@@ -17,7 +17,7 @@ use super::net::{self, NextFireMode, Reload, Shoot};
 use super::render::{self, HandSnapshot};
 use super::stack_nbt;
 
-const MOD: &str = "elitex_core";
+const MOD: &str = "elitex";
 const KEY_RELOAD: &str = "reload";
 const KEY_FIRE_MODE: &str = "fire_mode";
 const KEY_INSPECT: &str = "inspect";
@@ -83,9 +83,9 @@ fn state() -> std::sync::MutexGuard<'static, State> {
 }
 
 pub fn register(r: &mut dyn Registrar) {
-    r.register_key_mapping(KeyRegistration::new(KEY_RELOAD, "key.keyboard.r").label("key.elitex_core.reload"));
-    r.register_key_mapping(KeyRegistration::new(KEY_FIRE_MODE, "key.keyboard.g").label("key.elitex_core.fire_mode"));
-    r.register_key_mapping(KeyRegistration::new(KEY_INSPECT, "key.keyboard.h").label("key.elitex_core.inspect"));
+    r.register_key_mapping(KeyRegistration::new(KEY_RELOAD, "key.keyboard.r").label("key.elitex.reload"));
+    r.register_key_mapping(KeyRegistration::new(KEY_FIRE_MODE, "key.keyboard.g").label("key.elitex.fire_mode"));
+    r.register_key_mapping(KeyRegistration::new(KEY_INSPECT, "key.keyboard.h").label("key.elitex.inspect"));
 }
 
 /// The local player and the gun in their main hand, if they hold one.

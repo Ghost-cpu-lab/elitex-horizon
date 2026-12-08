@@ -1,8 +1,22 @@
 # Elite X Quality Guns — Horizon (Rust 26.3)
 
-Port completo em Rust do **Elite X Quality Guns** para o **[Horizon](https://playhorizon.dev)** (Minecraft 26.3 em Rust).
+Port completo em Rust do **Elite X Quality Guns** para o **[Horizon](https://playhorizon.dev)** (Minecraft 26.3 em Rust) — agora em **um único arquivo `.hmod` (29,9 MiB)** com o motor Rust + todos os assets juntos!
 
-📦 **Downloads prontos:** acesse a aba **[Releases](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
+📦 **Download direto:** **[Release v0.2.0](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
+
+## Instalação fácil pelo Horizon Launcher (sem terminal / sem código)
+
+1. Abra o **Horizon Launcher** e selecione sua instância.
+2. Vá na aba **Mods** e clique em **Add from GitHub** (*Adicionar do GitHub*).
+3. Cole este link:
+   ```text
+   https://github.com/Ghost-cpu-lab/elitex-horizon
+   ```
+4. Aceite o aviso de mod nativo, clique em **Install** → **Build** → **Play**!
+
+> **Dica:** se o launcher avisar que *"mod tools aren't ready yet"* porque a instância está em uma versão `-mirror`, troque a versão da instância para **`nightly-2026-12-06-11cd443`** e clique em **Build** novamente.
+
+*(Se o mod já estiver disponível na aba **Mods → Horizon**, basta pesquisar **Elite X Quality Guns**, clicar em **Instalar → Build → Jogar**!)*
 
 ## O que está incluído
 - **47 armas 3D** com modelos Bedrock `.geo.json`, texturas UV, braços do jogador alinhados e peças `*_illuminated` que brilham no escuro
@@ -20,46 +34,19 @@ Port completo em Rust do **Elite X Quality Guns** para o **[Horizon](https://pla
 - **`H`:** Inspecionar arma
 - **Clique direito na Bancada de Armas:** Abrir menu de fabricação
 
-## Como instalar
-
-> **Importante:** este port é composto por **dois arquivos** — o motor nativo em Rust (`elitex_core-0.1.0.hmod`) e o pacote de assets (`elitex-6.1.0.hmod`). **Apenas copiar os arquivos para a pasta não é suficiente**: mods nativos do Horizon precisam ser compilados pelo `horizon-launcher native-build` para a instância.
-
-### Opção 1 — Instalação automática (Recomendada)
-Clone o repositório e rode o script de instalação informando o ID da sua instância no Horizon:
-
+## Instalação alternativa via CLI (opcional)
+Se preferir instalar pelo terminal em uma instância específica:
 ```bash
-git clone https://github.com/Ghost-cpu-lab/elitex-horizon.git
-cd elitex-horizon
-chmod +x install.sh
+horizon-launcher mods add-github https://github.com/Ghost-cpu-lab/elitex-horizon --instance MINHA_INSTANCIA --trust-native-code
+horizon-launcher native-build --instance MINHA_INSTANCIA --version nightly-2026-12-06-11cd443 --trust-native-code
+```
+
+Ou usando o script local:
+```bash
 ./install.sh MINHA_INSTANCIA
 ```
-
-O script baixa automaticamente o `elitex-6.1.0.hmod` da [Release v0.1.0](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/tag/v0.1.0) (caso não esteja em `dist/` ou `~/Downloads`), instala na instância e compila o mod nativo `elitex_core`.
-
-Se a sua instância estiver em uma versão `-mirror` sem mod tools publicadas, passe a versão oficial do Horizon como segundo argumento:
-```bash
-./install.sh MINHA_INSTANCIA nightly-2026-12-06-11cd443
-```
-
-### Opção 2 — Instalação manual pelos arquivos da Release
-1. Baixe **ambos** os arquivos na [Release mais recente](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest):
-   - `elitex-6.1.0.hmod` (assets: modelos 3D, texturas, animações, sons e itens)
-   - `elitex_core-0.1.0.hmod` (mod nativo em Rust: engine, render 3D, animações, VFX e bancada)
-2. Copie cada arquivo para a pasta certa da sua instância (`~/.local/share/horizon/instances/MINHA_INSTANCIA`):
-   - `elitex-6.1.0.hmod` → `horizon-mods/elitex.hmod`
-   - `elitex_core-0.1.0.hmod` → `horizon-native-mods/elitex_core.hmod`
-3. Garanta que ambos estejam habilitados em `horizon-mods.txt`:
-   ```text
-   mod.elitex:true
-   mod.elitex_core:true
-   ```
-4. Compile o mod nativo na instância:
-   ```bash
-   horizon-launcher native-build --instance MINHA_INSTANCIA --trust-native-code
-   ```
-   *(Se o launcher reclamar de versão `-mirror`, adicione `--version nightly-2026-12-06-11cd443`.)*
 
 ## Créditos e Licença
 - **Código Rust (engine, renderizador 3D, animações, VFX, bancada e ferramentas):** MIT — por **Wess2**.
 - **Mod original e assets (*Elite X Quality Guns*):** **Argos Williams / ElitexUltraStudios** ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns)), licença *All Rights Reserved, Creative Commons Attribution*.
-  > **Aviso:** conforme a [política do Horizon Mods](https://github.com/horizon-rust/horizon-mods/blob/main/MOD-POLICY.md), para publicar `elitex-6.1.0.hmod` na loja oficial do Horizon é necessário anexar autorização por escrito do autor original. O código nativo (`elitex_core`) é 100% autoral em Rust sob licença MIT.
+  > **Aviso:** conforme a [política do Horizon Mods](https://github.com/horizon-rust/horizon-mods/blob/main/MOD-POLICY.md), para distribuir assets do mod original na loja oficial do Horizon é necessário anexar autorização por escrito do autor original. O código nativo em Rust é 100% autoral sob licença MIT.
