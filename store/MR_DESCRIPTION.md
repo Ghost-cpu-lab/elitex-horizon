@@ -2,7 +2,7 @@
 
 ## Arquivos que devem estar no MR (no fork `corporacaocapsulawesley/horizon-mods`)
 1. **Substituir** `mods/elitex.toml` pelo conteúdo de [`store/elitex.toml`](elitex.toml)
-2. **Adicionar** `icons/elitex.png` copiando [`store/icon.png`](icon.png) (PNG 64×64, 2,6 KiB)
+2. **Adicionar** `icons/elitex.png` copiando [`store/icon.png`](icon.png) (PNG 256×256, 43,5 KiB)
 3. **Remover** `mods/elitex_core.toml` (o mod foi unificado em um único pacote `elitex-0.2.0.hmod` de 29,94 MiB, abaixo do limite de 64 MiB da loja)
 
 ---
