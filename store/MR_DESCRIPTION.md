@@ -3,7 +3,7 @@
 ## Arquivos que devem estar no MR (no fork `corporacaocapsulawesley/horizon-mods`)
 1. **Substituir** `mods/elitex.toml` pelo conteúdo de [`store/elitex.toml`](elitex.toml)
 2. **Adicionar** `icons/elitex.png` copiando [`store/icon.png`](icon.png) (PNG 256×256, 43,5 KiB)
-3. **Remover** `mods/elitex_core.toml` (o mod foi unificado em um único pacote `elitex-0.2.0.hmod` de 29,94 MiB, abaixo do limite de 64 MiB da loja)
+3. **Remover** `mods/elitex_core.toml` (o mod foi unificado em um único pacote `elitex-0.2.1.hmod` de 30,25 MiB, abaixo do limite de 64 MiB da loja)
 
 ---
 
@@ -12,13 +12,13 @@
 ```markdown
 ## Summary
 
-Adds **Elite X Quality Guns** (`elitex` `0.2.0`), an all-in-one Horizon native mod for Minecraft `26.3` (pinned to Horizon Nightly `2026-12-06` `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` and `horizon-mixins` `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`).
+Adds **Elite X Quality Guns** (`elitex` `0.2.1`), an all-in-one Horizon native mod for Minecraft `26.3` (pinned to Horizon Nightly `2026-12-06` `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` and `horizon-mixins` `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`).
 
-Updated from the initial split manifest (`elitex_core` + `elitex-6.1.0.hmod`, which was 74.56 MiB / over the 64 MiB limit) to a **single unified native `.hmod` package (29.94 MiB)** containing the Rust engine and all optimized assets together, plus `icons/elitex.png`.
+Updated from the initial split manifest (`elitex_core` + `elitex-6.1.0.hmod`, which was 74.56 MiB / over the 64 MiB limit) to a **single unified native `.hmod` package (30.25 MiB)** containing the Rust engine and all optimized assets together, plus `icons/elitex.png` (256×256 PNG). Also resized all 12 >512px entity textures so every weapon (including Mustang & Sally, Wunderwaffe, MG 338, JRX, and muzzle flashes) loads cleanly on Horizon's 1024×512 atlas, and improved ADS precision/ballistics.
 
 | Entry | Source | Release file |
 | --- | --- | --- |
-| `elitex` 0.2.0 (Elite X Quality Guns) | https://github.com/Ghost-cpu-lab/elitex-horizon | https://github.com/Ghost-cpu-lab/elitex-horizon/releases/download/v0.2.0/elitex-0.2.0.hmod |
+| `elitex` 0.2.1 (Elite X Quality Guns) | https://github.com/Ghost-cpu-lab/elitex-horizon | https://github.com/Ghost-cpu-lab/elitex-horizon/releases/download/v0.2.1/elitex-0.2.1.hmod |
 
 ## Features
 - 47 3D firearms with Bedrock `.geo.json` models, UV textures, aligned player arms, and fullbright `*_illuminated` parts
@@ -33,12 +33,12 @@ Updated from the initial split manifest (`elitex_core` + `elitex-6.1.0.hmod`, wh
 - Zero `unsafe` code
 - Zero external crate dependencies (`Cargo.lock` contains only `mod-elitex` and internal `elitex-engine`; `horizon-mod-api` comes from `.horizon/sdk`)
 - Zero network, process, or runtime filesystem access (the only `std::fs` calls are inside `#[cfg(test)]` unit tests)
-- All 29 source/manifest files inside `elitex-0.2.0.hmod` match `Ghost-cpu-lab/elitex-horizon` (`v0.2.0`) byte-for-byte
+- All 29 source/manifest files inside `elitex-0.2.1.hmod` match `Ghost-cpu-lab/elitex-horizon` (`v0.2.1`) byte-for-byte
 
 ## Exact-SDK Build Proof
 - `cargo test --manifest-path native/src/engine/Cargo.toml`: **58 passed, 0 failed**
-- `horizon-launcher mods add-github https://github.com/Ghost-cpu-lab/elitex-horizon --instance elite-x-test --trust-native-code`: **installed `elitex 0.2.0` (`sha256: 44b3bfe6a2536a9419a3a407533ba38e2099a235322bb24b8984b74b2838a9f3`)**
-- `horizon-launcher native-build --instance elite-x-test --version nightly-2026-12-06-11cd443 --trust-native-code`: **`native-11cd443-c51ddc260d65 built and selected for its instance.`**
+- `horizon-launcher mods add-github https://github.com/Ghost-cpu-lab/elitex-horizon --instance elite-x-test --trust-native-code`: **installed `elitex 0.2.1` (`sha256: d1ce7e7cdb480613c35755b45bec352c7d0d4c7d7e7cf001d5508bebee8d7247`)**
+- `horizon-launcher native-build --instance elite-x-test --version nightly-2026-12-06-11cd443 --trust-native-code`: **`native-11cd443-b37fcc459a63 built and selected for its instance.`**
 
 ## Credits & Licence
 - Rust engine, 3D renderer, animations, VFX, and Gun Smith Table: **MIT** by **Wess2**

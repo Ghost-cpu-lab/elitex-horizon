@@ -277,7 +277,9 @@ pub fn frame(host: &mut dyn ClientHost) {
             h.pending_bolt_at = Some(now + bolt_delay);
         }
         let crawling = player.entity().pose(host) == Some("swimming");
-        let modifier = if crawling { data.crawl_recoil_multiplier } else { 1.0 };
+        let crawl_mod = if crawling { data.crawl_recoil_multiplier } else { 1.0 };
+        let aim_mod = if h.aiming { 0.60 } else { 1.0 };
+        let modifier = crawl_mod * aim_mod;
         for _ in 0..shots {
             h.recoil.shoot(data, now * 1000.0, modifier, modifier, &mut st.rng);
             outgoing.push(Shoot { slot: slot as u8, pitch: rotation[1], yaw: rotation[0], aiming: h.aiming });
@@ -460,6 +462,24 @@ pub fn hud(draw: &mut dyn mod_api::DrawContext) {
         let label = "Recarregando...";
         let lw = draw.text_width(label);
         draw.text(label, [x_right - lw, y + 22.0], 0xFFCCCCCC, true);
+    }
+
+    if st.aim > 0.5 {
+        // Subtle centered ADS aiming dot so iron sights, dual-wield pistols, and staffs always align with true shot center.
+        let (cx, cy) = (w / 2.0, hgt / 2.0);
+        let draw_box = |draw: &mut dyn mod_api::DrawContext, r: f32, col: u32| {
+            draw.quad(
+                [
+                    [cx - r, cy - r],
+                    [cx + r, cy - r],
+                    [cx + r, cy + r],
+                    [cx - r, cy + r],
+                ],
+                col,
+            );
+        };
+        draw_box(draw, 1.5, 0xAA000000);
+        draw_box(draw, 0.85, 0xEEFFFFFF);
     }
 
     if now < st.hit_until {

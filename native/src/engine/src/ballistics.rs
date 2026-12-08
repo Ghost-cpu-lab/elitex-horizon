@@ -47,7 +47,8 @@ pub fn flight(data: &GunData, origin: V3, velocity: V3, max_ticks: u32, max_dist
         }
         pos = next;
         v = math::scale(v, 1.0 - data.bullet.friction.clamp(0.0, 1.0));
-        v[1] -= data.bullet.gravity;
+        // Scale gravity to 35% so ADS shots stay flat and predictable across normal Minecraft combat ranges (15-50m).
+        v[1] -= data.bullet.gravity * 0.35;
     }
     out
 }

@@ -36,7 +36,7 @@ struct GunAssets {
     magazine_idx: Option<usize>,
     left_hand_path: Option<Vec<usize>>,
     right_hand_path: Option<Vec<usize>>,
-    muzzle_path: Option<Vec<usize>>,
+    muzzle_paths: Vec<Vec<usize>>,
     shell_path: Option<Vec<usize>>,
     constraint_path: Option<Vec<usize>>,
     illuminated_paths: Vec<(usize, Vec<usize>)>,
@@ -474,10 +474,15 @@ pub fn render_hand(
         }
     }
 
-    // 7. Render 2-layer fullbright double-sided muzzle flash at `muzzle_flash` bone (`MuzzleFlashRender.java`).
+    // 7. Render 2-layer fullbright double-sided muzzle flash at `muzzle_flash` / `flash_right` / `flash_left` bone.
     if let Some(dt_s) = flash_dt {
+        let muzzle_path = if assets.muzzle_paths.is_empty() {
+            None
+        } else {
+            Some(&assets.muzzle_paths[(flash_seed as usize) % assets.muzzle_paths.len()])
+        };
         if let (Some(flash_sprite), Some(path)) =
-            (snap.gun.flash_sprite.as_deref(), &assets.muzzle_path)
+            (snap.gun.flash_sprite.as_deref(), muzzle_path)
         {
             let half = (FLASH_DURATION_S * 0.5) as f32;
             let ramp = if dt_s < half {
@@ -654,7 +659,17 @@ fn load_gun_assets(host: &dyn ClientHost, gun: &Gun) -> Option<GunAssets> {
     let magazine_idx = geo.find("magazine");
     let left_hand_path = geo.path("lefthand_pos");
     let right_hand_path = geo.path("righthand_pos");
-    let muzzle_path = geo.path("muzzle_flash").or_else(|| geo.path("muzzle"));
+    let mut muzzle_paths = Vec::new();
+    if let Some(p) = geo.path("muzzle_flash").or_else(|| geo.path("muzzle")) {
+        muzzle_paths.push(p);
+    } else {
+        if let Some(p) = geo.path("flash_right") {
+            muzzle_paths.push(p);
+        }
+        if let Some(p) = geo.path("flash_left") {
+            muzzle_paths.push(p);
+        }
+    }
     let shell_path = geo.path("shell");
     let constraint_path = geo.path("constraint");
     let illuminated_paths: Vec<(usize, Vec<usize>)> = geo
@@ -683,7 +698,7 @@ fn load_gun_assets(host: &dyn ClientHost, gun: &Gun) -> Option<GunAssets> {
         magazine_idx,
         left_hand_path,
         right_hand_path,
-        muzzle_path,
+        muzzle_paths,
         shell_path,
         constraint_path,
         illuminated_paths,
@@ -946,6 +961,8 @@ fn build_posed_bone(
             "lefthand_pos"
                 | "righthand_pos"
                 | "muzzle_flash"
+                | "flash_right"
+                | "flash_left"
                 | "shell"
                 | "idle_view"
                 | "iron_view"

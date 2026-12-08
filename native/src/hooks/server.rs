@@ -165,20 +165,28 @@ pub fn shoot(host: &mut dyn ServerHost, player: PlayerRef, shot: &Shoot) {
 fn inaccuracy(host: &dyn ServerHost, player: PlayerRef, gun: &Gun, aiming: bool) -> f64 {
     let e = player.entity();
     let acc = &gun.data.inaccuracy;
+    let is_shotgun = gun.data.bullet.bullet_amount > 1;
     if aiming {
-        return acc.aim;
+        return if is_shotgun {
+            acc.aim * 0.65
+        } else {
+            // Crisp ADS precision so shots aimed cleanly on iron sights hit reliably.
+            (acc.aim * 0.20).min(0.03)
+        };
     }
-    if e.pose(host) == Some("swimming") && e.on_ground(host) == Some(true) {
-        return acc.lie;
-    }
-    if e.is_crouching(host) == Some(true) {
-        return acc.sneak;
-    }
-    let v = e.velocity(host).unwrap_or([0.0; 3]);
-    if v[0] * v[0] + v[2] * v[2] > 0.0025 {
-        return acc.moving;
-    }
-    acc.stand
+    let hip = if e.pose(host) == Some("swimming") && e.on_ground(host) == Some(true) {
+        acc.lie
+    } else if e.is_crouching(host) == Some(true) {
+        acc.sneak
+    } else {
+        let v = e.velocity(host).unwrap_or([0.0; 3]);
+        if v[0] * v[0] + v[2] * v[2] > 0.0025 {
+            acc.moving
+        } else {
+            acc.stand
+        }
+    };
+    if is_shotgun { hip * 0.85 } else { hip * 0.70 }
 }
 
 struct Hit {
@@ -233,7 +241,8 @@ impl World for LevelWorld<'_> {
     }
 
     fn entities_on(&mut self, from: V3, to: V3) -> Vec<EntityHit> {
-        let Some(hits) = self.level.ray_trace_entities(self.host, from, to, 0.0, Some(self.shooter)) else {
+        // 0.22-block margin matches vanilla projectile hit detection so aimed shots don't graze-miss.
+        let Some(hits) = self.level.ray_trace_entities(self.host, from, to, 0.22, Some(self.shooter)) else {
             return Vec::new();
         };
         let mut out = Vec::new();
