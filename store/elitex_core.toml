@@ -1,0 +1,30 @@
+id = "elitex_core"
+kind = "native-mod"
+name = "Elite X Quality Guns (Engine)"
+summary = "Native Rust firearm engine for Horizon: 3D Bedrock models, animations, ADS sights, ballistics, 3D shell ejection, tracers, VFX, and interactive Gun Smith Table."
+description = """
+Native Rust firearm engine built for Horizon (Minecraft 26.3), featuring:
+
+- Kinetic ballistics (muzzle velocity, gravity, drag, damage falloff, piercing, headshots, armor-piercing damage split)
+- Full first-person 3D Bedrock `.geo.json` model & player arm rendering with iron-sight ADS alignment and constraint stabilization
+- Bedrock animation state machine (draw, shoot, tactical/empty/shell-by-shell reloads, bolt action, inspect, walk/run, fire selector)
+- Visual effects: 2-layer fullbright muzzle flash, 3D spinning shell casings, 3D glowing tracers, plasma rings, lightning arcs, and impact particles
+- Interactive 3D Gun Smith Table block entity and crafting GUI
+
+Requires the companion assets package (`elitex`). Code is 100% original Rust under MIT; original Elite X Quality Guns assets by Argos Williams (CurseForge).
+"""
+authors = ["Wess2"]
+owners = ["SEU_USUARIO_GITHUB"]
+license = "MIT"
+source = "https://github.com/SEU_USUARIO_GITHUB/elitex-horizon"
+icon = "icons/elitex_core.png"
+categories = ["equipment", "combat"]
+tags = ["guns", "weapons", "firearms", "3d", "vfx"]
+
+[[versions]]
+version = "0.1.0"
+published = "2026-12-08"
+game = "26.3"
+file = "elitex_core-0.1.0.hmod"
+sha256 = "946e8d57213d0d0d929cf99f679a381829b8b91bcaa71b1ce380afd771e63764"
+changelog = "Initial Horizon 26.3 release: 47 firearms engine, 3D Bedrock renderer, full animations, VFX, and interactive 3D Gun Smith Table."

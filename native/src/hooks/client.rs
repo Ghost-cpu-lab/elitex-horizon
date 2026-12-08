@@ -1,0 +1,483 @@
+//! The client's side: the trigger, the recoil, aiming and the HUD. The client predicts its rounds so
+//! a fast gun fires on time; the server's copy in the item wins whenever the gun is at rest.
+
+use std::sync::{LazyLock, Mutex};
+use std::time::Instant;
+
+use elitex_engine::gun::{Bolt, FireMode};
+use elitex_engine::machine::Input as AnimInput;
+use elitex_engine::math::Rng;
+use elitex_engine::recoil::Recoil;
+use elitex_engine::stack::{Fire, GunStack, ReloadKind};
+use elitex_engine::trigger::Trigger;
+use mod_api::{ClientHost, Hand, KeyRegistration, LivingRef, PlayerRef, Registrar};
+
+use super::catalog::{catalog, Gun};
+use super::net::{self, NextFireMode, Reload, Shoot};
+use super::render::{self, HandSnapshot};
+use super::stack_nbt;
+
+const MOD: &str = "elitex_core";
+const KEY_RELOAD: &str = "reload";
+const KEY_FIRE_MODE: &str = "fire_mode";
+const KEY_INSPECT: &str = "inspect";
+/// The item's copy is trusted again this long after the last shot.
+const RESYNC_AFTER: f64 = 0.35;
+
+struct Held {
+    slot: usize,
+    gun: &'static Gun,
+    predicted: GunStack,
+    trigger: Trigger,
+    recoil: Recoil,
+    last_shot: f64,
+    pending_bolt_at: Option<f64>,
+    reload: Option<(ReloadKind, f64, f64)>,
+    aiming: bool,
+}
+
+struct State {
+    held: Option<Held>,
+    /// Aiming progress, 0 (hip) to 1 (sights), and the zoom it reaches.
+    aim: f64,
+    zoom: f64,
+    last_frame: f64,
+    ammo_in_inventory: u32,
+    creative: bool,
+    hit_until: f64,
+    hit_head: bool,
+    hit_kill: bool,
+    /// An attack click the game saw since the last frame: a click shorter than a frame still
+    /// pulls the trigger once.
+    pending_press: bool,
+    walk_dist: f32,
+    smooth_speed: f32,
+    rng: Rng,
+}
+
+static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
+    Mutex::new(State {
+        held: None,
+        aim: 0.0,
+        zoom: 1.0,
+        last_frame: 0.0,
+        ammo_in_inventory: 0,
+        creative: false,
+        hit_until: 0.0,
+        hit_head: false,
+        hit_kill: false,
+        pending_press: false,
+        walk_dist: 0.0,
+        smooth_speed: 0.0,
+        rng: Rng::new(START.elapsed().as_nanos() as u64 ^ 0x5EED),
+    })
+});
+static START: LazyLock<Instant> = LazyLock::new(Instant::now);
+
+fn now() -> f64 {
+    START.elapsed().as_secs_f64()
+}
+
+fn state() -> std::sync::MutexGuard<'static, State> {
+    STATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn register(r: &mut dyn Registrar) {
+    r.register_key_mapping(KeyRegistration::new(KEY_RELOAD, "key.keyboard.r").label("key.elitex_core.reload"));
+    r.register_key_mapping(KeyRegistration::new(KEY_FIRE_MODE, "key.keyboard.g").label("key.elitex_core.fire_mode"));
+    r.register_key_mapping(KeyRegistration::new(KEY_INSPECT, "key.keyboard.h").label("key.elitex_core.inspect"));
+}
+
+/// The local player and the gun in their main hand, if they hold one.
+fn gun_in_hand(host: &dyn ClientHost) -> Option<(PlayerRef, usize, mod_api::item::item_stack::ItemStack, &'static Gun)> {
+    let player = host.local_player()?;
+    let slot = player.selected_slot(host)?;
+    let stack = LivingRef::new(player.entity()).hand_item(host, Hand::Main)?;
+    let gun = catalog().get(&stack.item().id(host))?;
+    Some((player, slot, stack, gun))
+}
+
+pub fn holds_gun(host: &dyn ClientHost) -> bool {
+    gun_in_hand(host).is_some()
+}
+
+pub fn is_aiming() -> bool {
+    state().aim > 0.5
+}
+
+/// The game turned an attack click into an attack while a gun is in hand.
+pub fn queue_press() {
+    state().pending_press = true;
+}
+
+fn mapping_down(host: &dyn ClientHost, name: &str) -> bool {
+    matches!(host.mapping(name), Ok(Some(m)) if m.down)
+}
+
+/// Once a tick: what the inventory holds for the gun in hand.
+pub fn tick(host: &mut dyn ClientHost) {
+    let Some((player, _, _, gun)) = gun_in_hand(host) else {
+        return;
+    };
+    let ammo: u32 = player
+        .inventory(host)
+        .unwrap_or_default()
+        .iter()
+        .filter(|s| s.item().id(host) == gun.ammo_item)
+        .map(|s| s.count())
+        .sum();
+    let creative = player.is_creative(host) == Some(true);
+    let mut st = state();
+    st.ammo_in_inventory = ammo;
+    st.creative = creative;
+}
+
+/// Every frame: the trigger, the keys, the recoil.
+pub fn frame(host: &mut dyn ClientHost) {
+    let now = now();
+    let mut guard = state();
+    let st = &mut *guard;
+    let dt = (now - st.last_frame).clamp(0.0, 0.25);
+    st.last_frame = now;
+    if host.is_paused() {
+        return;
+    }
+    let Some((player, slot, stack, gun)) = gun_in_hand(host) else {
+        st.held = None;
+        aim_toward(&mut st.aim, 0.0, dt * 6.0);
+        return;
+    };
+    let data = &gun.data;
+    let real = stack_nbt::read(&stack, gun);
+    // A new gun in hand: it has to be drawn first.
+    if st.held.as_ref().is_none_or(|h| h.slot != slot || h.gun.id != gun.id) {
+        let mut trigger = Trigger::default();
+        trigger.hold_until(now + data.draw_time);
+        st.held = Some(Held {
+            slot,
+            gun,
+            predicted: real,
+            trigger,
+            recoil: Recoil::default(),
+            last_shot: f64::NEG_INFINITY,
+            pending_bolt_at: None,
+            reload: None,
+            aiming: false,
+        });
+    }
+    let Some(h) = st.held.as_mut() else { return };
+
+    // The reload under way ends; then the item's copy, fed by the server, is the truth again.
+    if let Some((_, _, until)) = h.reload {
+        if now >= until {
+            h.reload = None;
+            h.predicted = real;
+        }
+    } else if now - h.last_shot > RESYNC_AFTER {
+        h.predicted = real;
+    }
+
+    let ent = player.entity();
+    let sprinting = ent.is_sprinting(host) == Some(true);
+    if sprinting {
+        h.trigger.hold_until(now + data.sprint_time);
+    }
+
+    // Smoothly advance `walk_dist` every render frame from horizontal velocity (blocks/sec)
+    // so walk/run animations never stutter at 20 TPS!
+    let on_ground = ent.on_ground(host).unwrap_or(true);
+    let moving_keys = mapping_down(host, "key.forward")
+        || mapping_down(host, "key.back")
+        || mapping_down(host, "key.left")
+        || mapping_down(host, "key.right");
+    let raw_speed = if on_ground && moving_keys {
+        ent.velocity(host)
+            .map(|v| ((v[0] * v[0] + v[2] * v[2]).sqrt() * 20.0) as f32)
+            .unwrap_or(0.0)
+            .clamp(0.0, 12.0)
+    } else {
+        0.0
+    };
+    let alpha = (dt as f32 * 18.0).clamp(0.0, 1.0);
+    st.smooth_speed += (raw_speed - st.smooth_speed) * alpha;
+    if st.smooth_speed > 0.05 {
+        st.walk_dist += st.smooth_speed * (dt as f32) * 0.6;
+    }
+
+    // Keys.
+    let mut send_reload = false;
+    while host.consume_click(MOD, KEY_RELOAD) {
+        if h.reload.is_none() && h.predicted.can_reload(data) && (st.creative || st.ammo_in_inventory > 0) {
+            let kind = h.predicted.reload_kind(data);
+            let cooldown = match kind {
+                ReloadKind::Empty => data.reload.cooldown.0,
+                ReloadKind::Tactical => data.reload.cooldown.1,
+            };
+            h.reload = Some((kind, now, now + cooldown));
+            h.trigger.cancel_burst();
+            h.trigger.hold_until(now + cooldown);
+            send_reload = true;
+        }
+    }
+    let mut send_mode = false;
+    while host.consume_click(MOD, KEY_FIRE_MODE) {
+        if data.fire_modes.len() > 1 && h.reload.is_none() {
+            h.predicted.next_fire_mode(data);
+            h.trigger.cancel_burst();
+            send_mode = true;
+        }
+    }
+    let mut do_inspect = false;
+    while host.consume_click(MOD, KEY_INSPECT) {
+        if h.reload.is_none() && !h.aiming {
+            do_inspect = true;
+        }
+    }
+
+    // Aiming.
+    h.aiming = mapping_down(host, "key.use") && !sprinting && (h.reload.is_none() || data.allow_aim_during_reload);
+    aim_toward(&mut st.aim, if h.aiming { 1.0 } else { 0.0 }, dt / data.aim_time.max(0.05));
+    st.zoom = gun.iron_zoom;
+
+    // The trigger.
+    let down = mapping_down(host, "key.attack") || std::mem::take(&mut st.pending_press);
+    let manual = data.bolt == Bolt::ManualAction;
+    let reloading = h.reload.is_some();
+    let pred = &mut h.predicted;
+    let shots = h.trigger.update(data, pred.fire_mode, now, down, || {
+        if reloading {
+            return false;
+        }
+        if pred.can_fire(data) == Fire::NeedsBolt {
+            pred.work_bolt(data);
+        }
+        if pred.fire(data) != Fire::Fired {
+            return false;
+        }
+        if manual {
+            pred.work_bolt(data);
+        }
+        true
+    });
+    let rotation = player.entity().rotation(host).unwrap_or([0.0, 0.0]);
+    let mut outgoing = Vec::new();
+    let mut trigger_bolt_now = false;
+    if let Some(at) = h.pending_bolt_at {
+        if now >= at && h.reload.is_none() {
+            h.pending_bolt_at = None;
+            trigger_bolt_now = true;
+        }
+    }
+    if shots > 0 {
+        h.last_shot = now;
+        if manual && h.predicted.total() > 0 {
+            h.trigger.hold_until(now + data.bolt_action_time.max(data.shoot_interval()));
+            // Let the shoot recoil animation kick before cycling the bolt/pump.
+            let bolt_delay = (data.shoot_interval() * 0.5).clamp(0.12, 0.25);
+            h.pending_bolt_at = Some(now + bolt_delay);
+        }
+        let crawling = player.entity().pose(host) == Some("swimming");
+        let modifier = if crawling { data.crawl_recoil_multiplier } else { 1.0 };
+        for _ in 0..shots {
+            h.recoil.shoot(data, now * 1000.0, modifier, modifier, &mut st.rng);
+            outgoing.push(Shoot { slot: slot as u8, pitch: rotation[1], yaw: rotation[0], aiming: h.aiming });
+        }
+    }
+    if send_reload {
+        h.pending_bolt_at = None;
+    }
+    let (up, right) = h.recoil.step(now * 1000.0);
+    drop(guard);
+
+    if shots > 0 {
+        for _ in 0..shots {
+            render::trigger(AnimInput::Shoot, now);
+        }
+        super::vfx::spawn_local_muzzle(host, player, gun);
+    }
+    if trigger_bolt_now {
+        render::trigger(AnimInput::Bolt, now);
+    }
+    if send_reload {
+        render::trigger(AnimInput::Reload, now);
+    }
+    if send_mode {
+        render::trigger(AnimInput::FireMode, now);
+    }
+    if do_inspect {
+        render::trigger(AnimInput::Inspect, now);
+    }
+
+    if up != 0.0 || right != 0.0 {
+        let pitch = (rotation[1] as f64 - up).clamp(-90.0, 90.0) as f32;
+        let yaw = (rotation[0] as f64 + right) as f32;
+        let _ = host.set_local_rotation(yaw, pitch);
+    }
+    let Some(ch) = net::channels() else { return };
+    for shot in &outgoing {
+        let _ = ch.shoot.send(host, shot);
+    }
+    if send_reload {
+        let _ = ch.reload.send(host, &Reload { slot: slot as u8 });
+    }
+    if send_mode {
+        let _ = ch.fire_mode.send(host, &NextFireMode { slot: slot as u8 });
+    }
+}
+
+/// Builds the per-frame snapshot for `hooks::render::render_hand`.
+pub fn hand_snapshot(host: &dyn ClientHost) -> Option<HandSnapshot> {
+    let (player, slot, stack, gun) = gun_in_hand(host)?;
+    let now_s = now();
+    let st = state();
+    let (ammo, bullet_in_barrel, fire_mode, shoot_cooldown, reloading) = match st.held.as_ref() {
+        Some(h) if h.slot == slot && h.gun.id == gun.id => (
+            h.predicted.ammo,
+            h.predicted.barrel,
+            match h.predicted.fire_mode {
+                FireMode::Semi => 0,
+                FireMode::Auto => 1,
+                FireMode::Burst => 2,
+            },
+            now_s - h.last_shot < gun.data.shoot_interval().max(0.15),
+            h.reload.is_some(),
+        ),
+        _ => {
+            let real = stack_nbt::read(&stack, gun);
+            (
+                real.ammo,
+                real.barrel,
+                match real.fire_mode {
+                    FireMode::Semi => 0,
+                    FireMode::Auto => 1,
+                    FireMode::Burst => 2,
+                },
+                false,
+                false,
+            )
+        }
+    };
+    let aim = st.aim as f32;
+    let walk_dist = st.walk_dist;
+    drop(st);
+
+    let ent = player.entity();
+    let sprinting = ent.is_sprinting(host) == Some(true);
+    let on_ground = ent.on_ground(host).unwrap_or(true);
+    let vel_y = ent.velocity(host).map_or(0.0, |v| v[1] as f32);
+    let input_up = mapping_down(host, "key.forward");
+    let input_down = mapping_down(host, "key.back");
+    let input_side = mapping_down(host, "key.left") || mapping_down(host, "key.right");
+
+    Some(HandSnapshot {
+        slot,
+        gun,
+        now_s,
+        ammo,
+        max_ammo: gun.data.ammo_amount,
+        bullet_in_barrel,
+        fire_mode,
+        aim,
+        shoot_cooldown,
+        reloading,
+        manual_bolt: gun.data.bolt == Bolt::ManualAction,
+        sprinting,
+        on_ground,
+        vel_y,
+        input_up,
+        input_down,
+        input_side,
+        walk_dist,
+    })
+}
+
+fn aim_toward(aim: &mut f64, target: f64, step: f64) {
+    if *aim < target {
+        *aim = (*aim + step).min(target);
+    } else {
+        *aim = (*aim - step).max(target);
+    }
+}
+
+/// The view's field of view while aiming.
+pub fn fov(degrees: f32) -> f32 {
+    let st = state();
+    if st.aim <= 0.0 {
+        return degrees;
+    }
+    let zoom = 1.0 + (st.zoom - 1.0) * smooth(st.aim);
+    (degrees as f64 / zoom) as f32
+}
+
+/// The mouse turns slower in the sights, as the view is narrower.
+pub fn sensitivity(sensitivity: f64) -> f64 {
+    let st = state();
+    if st.aim <= 0.0 {
+        return sensitivity;
+    }
+    sensitivity / (1.0 + (st.zoom - 1.0) * smooth(st.aim))
+}
+
+fn smooth(t: f64) -> f64 {
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn on_hit(head: bool, kill: bool) {
+    let mut st = state();
+    st.hit_until = now() + if kill { 0.4 } else { 0.2 };
+    st.hit_head = head;
+    st.hit_kill = kill;
+}
+
+/// The HUD: rounds, fire mode, reload, hit marker.
+pub fn hud(draw: &mut dyn mod_api::DrawContext) {
+    let now = now();
+    let st = state();
+    let Some(h) = st.held.as_ref() else { return };
+    let data = &h.gun.data;
+    let [w, hgt] = draw.size();
+
+    let rounds = h.predicted.total();
+    let reserve = if st.creative { "∞".to_owned() } else { st.ammo_in_inventory.to_string() };
+    let big = format!("{rounds}");
+    let small = format!(" / {reserve}");
+    let mode = match h.predicted.fire_mode {
+        FireMode::Semi => "SEMI",
+        FireMode::Auto => "AUTO",
+        FireMode::Burst => "RAJADA",
+    };
+    let x_right = w - 8.0;
+    let y = hgt - 40.0;
+    let color = if rounds == 0 { 0xFFFF5555 } else if rounds * 4 <= h.predicted.magazine_size(data) { 0xFFFFCC55 } else { 0xFFFFFFFF };
+    let small_w = draw.text_width(&small);
+    let big_w = draw.text_width(&big);
+    draw.text(&small, [x_right - small_w, y], 0xFFAAAAAA, true);
+    draw.text(&big, [x_right - small_w - big_w, y], color, true);
+    let mode_w = draw.text_width(mode);
+    draw.text(mode, [x_right - mode_w, y + 11.0], 0xFFCCCCCC, true);
+
+    if h.reload.is_some() {
+        let label = "Recarregando...";
+        let lw = draw.text_width(label);
+        draw.text(label, [x_right - lw, y + 22.0], 0xFFCCCCCC, true);
+    }
+
+    if now < st.hit_until {
+        let c = if st.hit_kill { 0xFFFF3333 } else if st.hit_head { 0xFFFFCC33 } else { 0xFFFFFFFF };
+        let (cx, cy) = (w / 2.0, hgt / 2.0);
+        for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+            // A short diagonal stroke in each corner, 3 to 7 px from the centre.
+            let (a, b) = (3.0, 7.0);
+            let t = 0.7;
+            draw.quad(
+                [
+                    [cx + sx * a - sy * t, cy + sy * a + sx * t],
+                    [cx + sx * b - sy * t, cy + sy * b + sx * t],
+                    [cx + sx * b + sy * t, cy + sy * b - sx * t],
+                    [cx + sx * a + sy * t, cy + sy * a - sx * t],
+                ],
+                c,
+            );
+        }
+    }
+}

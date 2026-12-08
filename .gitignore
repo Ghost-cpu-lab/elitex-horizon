@@ -1,0 +1,12 @@
+/target/
+/native/target/
+/native/src/engine/target/
+/native/.horizon/
+/dist/
+/build/
+/content/
+/unpacked/
+/original/
+__pycache__/
+*.pyc
+.DS_Store

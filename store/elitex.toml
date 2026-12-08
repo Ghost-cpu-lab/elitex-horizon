@@ -1,0 +1,29 @@
+id = "elitex"
+kind = "mod"
+name = "Elite X Quality Guns (Assets)"
+summary = "Content package (47 firearms, 20 ammos, 16 attachments, 3D Gun Smith Table, models, textures, animations, and 571 sounds) for elitex_core."
+description = """
+Companion content & assets package for **Elite X Quality Guns (Engine)** (`elitex_core`).
+
+Original mod by **Argos Williams (ElitexUltraStudios)**:
+https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns
+
+NOTE BEFORE SUBMITTING TO horizon-rust/horizon-mods:
+1. Attach written permission from Argos Williams (original license: All Rights Reserved, Creative Commons Attribution).
+2. Because this file is ~74.5 MiB (above the 64 MiB auto-stage workflow limit), request manual staging by a maintainer or split audio/textures if needed.
+"""
+authors = ["Argos Williams", "Wess2"]
+owners = ["SEU_USUARIO_GITHUB"]
+license = "All Rights Reserved"
+source = "https://github.com/SEU_USUARIO_GITHUB/elitex-horizon"
+icon = "icons/elitex.png"
+categories = ["equipment", "combat"]
+tags = ["guns", "weapons", "assets"]
+
+[[versions]]
+version = "6.1.0"
+published = "2026-12-08"
+game = "26.3"
+file = "elitex-6.1.0.hmod"
+sha256 = "3fb089dc562bde4ec1f6fe7db304c2a7cb1d43d2390abfa878d33a3e5a5d9161"
+changelog = "Content package for Elite X Quality Guns v6.1 on Horizon 26.3."

@@ -1,0 +1,11 @@
+[package]
+name = "mod-elitex_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+# The pinned SDK's API crate in .horizon/sdk/ (the launcher builds against its own copy of the same build).
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
+# The gun rules, plain Rust with tests: src/engine.
+elitex-engine = { path = "src/engine" }

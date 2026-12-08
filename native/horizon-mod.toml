@@ -1,0 +1,14 @@
+id = "elitex_core"
+name = "Elite X Quality Guns (Horizon)"
+version = "0.1.0"
+description = "The gun engine of the Elite X Quality Guns port: shooting, reloading, aiming, recoil and the guns' 3D models. Needs the elitex content mod made from your own copy of the pack."
+authors = ["Wess2"]
+# A native mod: Rust in src/, compiled by the launcher against the game build [native] pins.
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+
+[native]
+game = "26.3"
+horizon = "11cd4438f756aa5ed1fb90802dfde0cf7a9e38be"
+mixins = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0"

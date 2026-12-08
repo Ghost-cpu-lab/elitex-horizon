@@ -1,0 +1,9 @@
+[package]
+name = "elitex-engine"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+# Pure Rust, no dependencies: the gun rules of the Elite X port (TACZ gun pack format), tested without the game.
+[dependencies]
