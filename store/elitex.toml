@@ -13,9 +13,9 @@ NOTE BEFORE SUBMITTING TO horizon-rust/horizon-mods:
 2. Because this file is ~74.5 MiB (above the 64 MiB auto-stage workflow limit), request manual staging by a maintainer or split audio/textures if needed.
 """
 authors = ["Argos Williams", "Wess2"]
-owners = ["SEU_USUARIO_GITHUB"]
+owners = ["Ghost-cpu-lab"]
 license = "All Rights Reserved"
-source = "https://github.com/SEU_USUARIO_GITHUB/elitex-horizon"
+source = "https://github.com/Ghost-cpu-lab/elitex-horizon"
 icon = "icons/elitex.png"
 categories = ["equipment", "combat"]
 tags = ["guns", "weapons", "assets"]
