@@ -289,6 +289,33 @@ pub fn spawn_server_shot_vfx(
     }
 }
 
+/// Broadcasts a 3D jagged lightning arc between two chained targets for Wunderwaffe / Electric Staff.
+pub fn spawn_chain_lightning_vfx(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    from: [f64; 3],
+    to: [f64; 3],
+    gun: &Gun,
+) {
+    if let Some(ch) = net::channels() {
+        let pkt = ShotVfx {
+            from_x: from[0] as f32,
+            from_y: from[1] as f32,
+            from_z: from[2] as f32,
+            to_x: to[0] as f32,
+            to_y: to[1] as f32,
+            to_z: to[2] as f32,
+            style: style_to_u8(gun.vfx),
+            hit_kind: HIT_ENTITY,
+        };
+        let _ = ch.shot_vfx.send_in_level(host, level, &pkt);
+    }
+    if let Some(keys) = KEYS.get() {
+        level.send_particles(host, &ParticleOptions::simple(keys.electric_spark), None, to, [0.35, 0.35, 0.35], 0.22, 14);
+        level.send_particles(host, &ParticleOptions::simple(keys.soul_fire_flame), None, to, [0.2, 0.2, 0.2], 0.08, 6);
+    }
+}
+
 struct LiveTracer {
     from: [f64; 3],
     to: [f64; 3],

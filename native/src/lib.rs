@@ -24,6 +24,7 @@ struct Mod;
 impl Hooks for Mod {
     fn register(&self, r: &mut dyn Registrar, _cx: &RegistrationContext) {
         hooks::net::register(r);
+        hooks::server::register(r);
         hooks::client::register(r);
         hooks::vfx::register(r);
         hooks::bench::register(r);
@@ -140,10 +141,9 @@ impl Hooks for Mod {
     }
 
     fn gui_layer_pre(&self, host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) -> Flow {
-        if event.layer == "minecraft:crosshair"
-            && hooks::client::holds_gun(host)
-            && (hooks::render::hide_crosshair() || hooks::client::is_aiming())
-        {
+        // Hide the vanilla `+` crosshair whenever holding an Elite X gun — we draw our own
+        // dynamic tactical hipfire crosshair & centered ADS aiming dot in `client::hud`.
+        if event.layer == "minecraft:crosshair" && hooks::client::holds_gun(host) {
             event.cancelled = true;
             return Flow::Cancel;
         }

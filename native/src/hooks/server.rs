@@ -2,21 +2,30 @@
 //! rate, its rounds), flown through the level and turned into damage; a reload waits its feed time
 //! and takes ammo from the inventory.
 
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
+use std::collections::{HashMap, HashSet};
+use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::Instant;
 
-use elitex_engine::ballistics::{self, EntityHit, Impact, World};
+use elitex_engine::ballistics::{self, Damage, EntityHit, Impact, World};
 use elitex_engine::gun::Bolt;
 use elitex_engine::math::{self, Rng, V3};
 use elitex_engine::stack::{Fire, ReloadKind};
 use elitex_engine::trigger::RateGuard;
 use mod_api::item::item_stack::ItemStack;
-use mod_api::{ClipBlock, ClipFluid, EntityRef, Hand, LevelRef, LivingRef, PlayerRef, ServerHost, SoundSource};
+use mod_api::{
+    ActiveEffect, ClipBlock, ClipFluid, EffectKey, EntityRef, Hand, LevelRef, LivingRef,
+    PlayerRef, Registrar, ServerHost, SoundSource,
+};
 
-use super::catalog::{catalog, Gun};
+use super::catalog::{catalog, Gun, VfxStyle};
 use super::net::{self, HitMarker, Shoot};
 use super::stack_nbt;
+
+static SLOWNESS_KEY: OnceLock<EffectKey> = OnceLock::new();
+
+pub fn register(r: &mut dyn Registrar) {
+    let _ = SLOWNESS_KEY.set(r.effect_key("minecraft:slowness"));
+}
 
 const DAMAGE: &str = "elitex:bullet";
 const DAMAGE_ARMOR_PIERCING: &str = "elitex:bullet_void";
@@ -149,11 +158,54 @@ pub fn shoot(host: &mut dyn ServerHost, player: PlayerRef, shot: &Shoot) {
             (hits, final_to, hit_kind)
         };
         super::vfx::spawn_server_shot_vfx(host, level, origin, end_point, gun, hit_kind);
+        let mut direct_hit_ids: HashSet<u32> = HashSet::new();
+        let mut first_entity_hit: Option<(EntityRef, V3)> = None;
         for (target, head, damage) in entity_hits {
+            direct_hit_ids.insert(target.id());
+            if first_entity_hit.is_none() {
+                if let Some(pos) = target.eye_position(host).or_else(|| target.position(host)) {
+                    first_entity_hit = Some((target, pos));
+                }
+            }
             if let Some(hit) = hurt(host, player, gun, target, head, damage) {
                 let m = marker.get_or_insert(HitMarker { head: false, kill: false });
                 m.head |= hit.head;
                 m.kill |= hit.kill;
+                apply_elemental_debuff(host, target, gun.vfx);
+            }
+        }
+        // Real AoE explosions & elemental blasts (Mustang & Sally, Ray Gun, Elemental Staffs, explosive rounds).
+        if hit_kind != super::vfx::HIT_AIR {
+            if let Some(exp) = &data.bullet.explosion {
+                if exp.explode && exp.radius > 0.0 {
+                    apply_aoe_blast(
+                        host,
+                        level,
+                        player,
+                        gun,
+                        end_point,
+                        exp.radius,
+                        exp.damage,
+                        exp.knockback,
+                        &direct_hit_ids,
+                        &mut marker,
+                    );
+                }
+            }
+            // Wunderwaffe DG-2 & Electric Staff: real chain lightning jumping across up to 4 nearby enemies!
+            if matches!(gun.vfx, VfxStyle::Wunderwaffe | VfxStyle::ElectricStaff) {
+                let anchor = first_entity_hit
+                    .map(|(_, p)| p)
+                    .unwrap_or(end_point);
+                apply_chain_lightning(
+                    host,
+                    level,
+                    player,
+                    gun,
+                    anchor,
+                    &direct_hit_ids,
+                    &mut marker,
+                );
             }
         }
     }
@@ -223,6 +275,167 @@ fn hurt(host: &mut dyn ServerHost, player: PlayerRef, gun: &Gun, target: EntityR
     }
     let kill = living.health(host).is_none_or(|h| h <= 0.0);
     Some(Hit { head, kill })
+}
+
+fn apply_elemental_debuff(host: &mut dyn ServerHost, target: EntityRef, style: VfxStyle) {
+    match style {
+        VfxStyle::FireStaff => {
+            target.set_remaining_fire_ticks(host, 100);
+        }
+        VfxStyle::IceStaff => {
+            target.set_ticks_frozen(host, 200);
+            if let Some(&key) = SLOWNESS_KEY.get() {
+                let effect = ActiveEffect::new(key, 80, 2, false, true, true);
+                LivingRef::new(target).add_effect(host, &effect);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Deals real AoE splash damage + radial knockback for explosive & elemental weapons (Mustang & Sally,
+/// Ray Gun, Elemental Staffs, etc.) without destroying player-built terrain.
+#[allow(clippy::too_many_arguments)]
+fn apply_aoe_blast(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    player: PlayerRef,
+    gun: &Gun,
+    center: V3,
+    radius: f64,
+    base_damage: f64,
+    knockback: bool,
+    already_hit: &HashSet<u32>,
+    marker: &mut Option<HitMarker>,
+) {
+    let r = radius.clamp(1.0, 6.0);
+    let min = [center[0] - r, center[1] - r, center[2] - r];
+    let max = [center[0] + r, center[1] + r, center[2] + r];
+    let shooter_id = player.entity().id();
+
+    let blast_sound = match gun.vfx {
+        VfxStyle::IceStaff => "minecraft:block.glass.break",
+        VfxStyle::WindStaff => "minecraft:entity.wind_charge.wind_burst",
+        VfxStyle::Wunderwaffe | VfxStyle::ElectricStaff => "minecraft:entity.lightning_bolt.impact",
+        _ => "minecraft:entity.generic.explode",
+    };
+    let _ = level.play_sound(host, blast_sound, center, SoundSource::Players, 0.85, 1.05);
+
+    let Some(entities) = level.entities_in(host, min, max) else {
+        return;
+    };
+    // Cap splash damage sensibly relative to gun base damage so Pack-a-Punch weapons feel awesome without bugs.
+    let peak_dmg = (base_damage * 0.45).clamp(6.0, 60.0);
+
+    for target in entities {
+        if target.id() == shooter_id {
+            continue;
+        }
+        let living = LivingRef::new(target);
+        if living.health(host).is_none_or(|h| h <= 0.0) {
+            continue;
+        }
+        let Some(pos) = target.eye_position(host).or_else(|| target.position(host)) else {
+            continue;
+        };
+        let dx = pos[0] - center[0];
+        let dy = pos[1] - center[1];
+        let dz = pos[2] - center[2];
+        let dist = (dx * dx + dy * dy + dz * dz).sqrt();
+        if dist > r {
+            continue;
+        }
+        let falloff = (1.0 - (dist / r) * 0.72).clamp(0.28, 1.0);
+        // Avoid double-hitting the direct-impact target at full damage; apply secondary splash/knockback cleanly.
+        let dmg_scale = if already_hit.contains(&target.id()) { 0.35 } else { 1.0 };
+        let dmg = peak_dmg * falloff * dmg_scale;
+        let ap = dmg * gun.data.bullet.armor_ignore;
+        if let Some(hit) = hurt(
+            host,
+            player,
+            gun,
+            target,
+            false,
+            Damage { normal: dmg - ap, armor_piercing: ap },
+        ) {
+            let m = marker.get_or_insert(HitMarker { head: false, kill: false });
+            m.kill |= hit.kill;
+            apply_elemental_debuff(host, target, gun.vfx);
+        }
+        if knockback {
+            let push_str = match gun.vfx {
+                VfxStyle::WindStaff => 1.35 * falloff,
+                _ => 0.55 * falloff,
+            };
+            let inv = 1.0 / dist.max(0.25);
+            let vy = if gun.vfx == VfxStyle::WindStaff { 0.48 * falloff } else { 0.25 * falloff };
+            target.push(host, [dx * inv * push_str, vy, dz * inv * push_str]);
+        }
+    }
+}
+
+/// Chain lightning for Wunderwaffe DG-2 & Electric Staff: jumps across up to 4 nearby living enemies.
+fn apply_chain_lightning(
+    host: &mut dyn ServerHost,
+    level: LevelRef,
+    player: PlayerRef,
+    gun: &Gun,
+    start: V3,
+    already_hit: &HashSet<u32>,
+    marker: &mut Option<HitMarker>,
+) {
+    const CHAIN_RADIUS: f64 = 5.5;
+    const MAX_JUMPS: usize = 4;
+
+    let shooter_id = player.entity().id();
+    let mut visited: HashSet<u32> = already_hit.clone();
+    visited.insert(shooter_id);
+
+    let mut cur_pos = start;
+    let mut chain_dmg = (gun.data.bullet.damage * 0.75).clamp(10.0, 48.0);
+
+    for _ in 0..MAX_JUMPS {
+        let min = [cur_pos[0] - CHAIN_RADIUS, cur_pos[1] - CHAIN_RADIUS, cur_pos[2] - CHAIN_RADIUS];
+        let max = [cur_pos[0] + CHAIN_RADIUS, cur_pos[1] + CHAIN_RADIUS, cur_pos[2] + CHAIN_RADIUS];
+        let Some(cands) = level.entities_in(host, min, max) else {
+            break;
+        };
+        let mut best: Option<(f64, EntityRef, V3)> = None;
+        for e in cands {
+            if visited.contains(&e.id()) {
+                continue;
+            }
+            if LivingRef::new(e).health(host).is_none_or(|h| h <= 0.0) {
+                continue;
+            }
+            let Some(pos) = e.eye_position(host).or_else(|| e.position(host)) else {
+                continue;
+            };
+            let dist = math::distance(cur_pos, pos);
+            if dist <= CHAIN_RADIUS && best.as_ref().is_none_or(|b| dist < b.0) {
+                best = Some((dist, e, pos));
+            }
+        }
+        let Some((_, target, target_pos)) = best else {
+            break;
+        };
+        visited.insert(target.id());
+        super::vfx::spawn_chain_lightning_vfx(host, level, cur_pos, target_pos, gun);
+        let ap = chain_dmg * gun.data.bullet.armor_ignore;
+        if let Some(hit) = hurt(
+            host,
+            player,
+            gun,
+            target,
+            false,
+            Damage { normal: chain_dmg - ap, armor_piercing: ap },
+        ) {
+            let m = marker.get_or_insert(HitMarker { head: false, kill: false });
+            m.kill |= hit.kill;
+        }
+        cur_pos = target_pos;
+        chain_dmg *= 0.80;
+    }
 }
 
 /// The level as the bullet sees it.

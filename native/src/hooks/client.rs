@@ -10,7 +10,7 @@ use elitex_engine::math::Rng;
 use elitex_engine::recoil::Recoil;
 use elitex_engine::stack::{Fire, GunStack, ReloadKind};
 use elitex_engine::trigger::Trigger;
-use mod_api::{ClientHost, Hand, KeyRegistration, LivingRef, PlayerRef, Registrar};
+use mod_api::{ClientHost, Hand, KeyRegistration, LivingRef, PlayerRef, Registrar, SoundPlay};
 
 use super::catalog::{catalog, Gun};
 use super::net::{self, NextFireMode, Reload, Shoot};
@@ -47,11 +47,19 @@ struct State {
     hit_until: f64,
     hit_head: bool,
     hit_kill: bool,
+    pending_hit_sound: Option<(bool, bool)>,
+    last_dry_fire: f64,
+    crosshair_bloom: f32,
     /// An attack click the game saw since the last frame: a click shorter than a frame still
     /// pulls the trigger once.
     pending_press: bool,
     walk_dist: f32,
     smooth_speed: f32,
+    last_yaw: f32,
+    last_pitch: f32,
+    sway_yaw: f32,
+    sway_pitch: f32,
+    strafe_tilt: f32,
     rng: Rng,
 }
 
@@ -66,9 +74,17 @@ static STATE: LazyLock<Mutex<State>> = LazyLock::new(|| {
         hit_until: 0.0,
         hit_head: false,
         hit_kill: false,
+        pending_hit_sound: None,
+        last_dry_fire: -10.0,
+        crosshair_bloom: 0.0,
         pending_press: false,
         walk_dist: 0.0,
         smooth_speed: 0.0,
+        last_yaw: 0.0,
+        last_pitch: 0.0,
+        sway_yaw: 0.0,
+        sway_pitch: 0.0,
+        strafe_tilt: 0.0,
         rng: Rng::new(START.elapsed().as_nanos() as u64 ^ 0x5EED),
     })
 });
@@ -260,6 +276,29 @@ pub fn frame(host: &mut dyn ClientHost) {
         true
     });
     let rotation = player.entity().rotation(host).unwrap_or([0.0, 0.0]);
+    // Smooth weapon mouse-turn inertia sway & strafe roll tilt.
+    let mut dyaw = rotation[0] - st.last_yaw;
+    while dyaw > 180.0 { dyaw -= 360.0; }
+    while dyaw < -180.0 { dyaw += 360.0; }
+    let dpitch = rotation[1] - st.last_pitch;
+    st.last_yaw = rotation[0];
+    st.last_pitch = rotation[1];
+    let sway_decay = (-dt as f32 * 11.0).exp();
+    st.sway_yaw = (st.sway_yaw * sway_decay + dyaw * 0.22).clamp(-6.5, 6.5);
+    st.sway_pitch = (st.sway_pitch * sway_decay + dpitch * 0.22).clamp(-5.0, 5.0);
+    let strafe_target = (i32::from(mapping_down(host, "key.left")) - i32::from(mapping_down(host, "key.right"))) as f32;
+    let tilt_alpha = (dt as f32 * 10.0).clamp(0.0, 1.0);
+    st.strafe_tilt += (strafe_target - st.strafe_tilt) * tilt_alpha;
+
+    // Crosshair bloom decays smoothly each frame, with a small bump while moving.
+    let bloom_decay = (-dt as f32 * 9.0).exp();
+    let move_floor = (st.smooth_speed * 0.45).clamp(0.0, 3.5);
+    st.crosshair_bloom = (st.crosshair_bloom * bloom_decay).max(move_floor);
+
+    let pending_hit_sound = st.pending_hit_sound.take();
+    let mut dry_fire_sound: Option<String> = None;
+
+    // Smart dry-fire click + auto-reload when pulling trigger on an empty mag.
     let mut outgoing = Vec::new();
     let mut trigger_bolt_now = false;
     if let Some(at) = h.pending_bolt_at {
@@ -268,8 +307,26 @@ pub fn frame(host: &mut dyn ClientHost) {
             trigger_bolt_now = true;
         }
     }
+    if shots == 0 && down && h.reload.is_none() && h.predicted.total() == 0 && now - st.last_dry_fire > 0.35 {
+        st.last_dry_fire = now;
+        if let Some(snd) = gun.sound("dry_fire") {
+            dry_fire_sound = Some(snd.to_owned());
+        }
+        if h.predicted.can_reload(data) && (st.creative || st.ammo_in_inventory > 0) {
+            let kind = h.predicted.reload_kind(data);
+            let cooldown = match kind {
+                ReloadKind::Empty => data.reload.cooldown.0,
+                ReloadKind::Tactical => data.reload.cooldown.1,
+            };
+            h.reload = Some((kind, now, now + cooldown));
+            h.trigger.cancel_burst();
+            h.trigger.hold_until(now + cooldown);
+            send_reload = true;
+        }
+    }
     if shots > 0 {
         h.last_shot = now;
+        st.crosshair_bloom = (st.crosshair_bloom + 4.5).min(16.0);
         if manual && h.predicted.total() > 0 {
             h.trigger.hold_until(now + data.bolt_action_time.max(data.shoot_interval()));
             // Let the shoot recoil animation kick before cycling the bolt/pump.
@@ -290,6 +347,20 @@ pub fn frame(host: &mut dyn ClientHost) {
     }
     let (up, right) = h.recoil.step(now * 1000.0);
     drop(guard);
+
+    if let Some((head, kill)) = pending_hit_sound {
+        let pitch = if kill { 1.85 } else if head { 1.55 } else { 1.15 };
+        let vol = if kill || head { 0.45 } else { 0.30 };
+        host.play_local_sound(
+            &SoundPlay::ui("minecraft:entity.arrow.hit_player")
+                .with_volume(vol)
+                .with_pitch(pitch),
+            0,
+        );
+    }
+    if let Some(snd) = dry_fire_sound {
+        host.play_local_sound(&SoundPlay::ui(&snd).with_volume(0.75), 0);
+    }
 
     if shots > 0 {
         for _ in 0..shots {
@@ -361,6 +432,9 @@ pub fn hand_snapshot(host: &dyn ClientHost) -> Option<HandSnapshot> {
     };
     let aim = st.aim as f32;
     let walk_dist = st.walk_dist;
+    let sway_yaw = st.sway_yaw;
+    let sway_pitch = st.sway_pitch;
+    let strafe_tilt = st.strafe_tilt;
     drop(st);
 
     let ent = player.entity();
@@ -390,6 +464,9 @@ pub fn hand_snapshot(host: &dyn ClientHost) -> Option<HandSnapshot> {
         input_down,
         input_side,
         walk_dist,
+        sway_yaw,
+        sway_pitch,
+        strafe_tilt,
     })
 }
 
@@ -426,19 +503,26 @@ fn smooth(t: f64) -> f64 {
 
 pub fn on_hit(head: bool, kill: bool) {
     let mut st = state();
-    st.hit_until = now() + if kill { 0.4 } else { 0.2 };
+    st.hit_until = now() + if kill { 0.36 } else { 0.22 };
     st.hit_head = head;
     st.hit_kill = kill;
+    st.pending_hit_sound = Some((head, kill));
 }
 
-/// The HUD: rounds, fire mode, reload, hit marker.
+fn fill_rect(draw: &mut dyn mod_api::DrawContext, x: f32, y: f32, w: f32, h: f32, color: u32) {
+    draw.quad([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], color);
+}
+
+/// The HUD: tactical ammo panel, animated reload bar, dynamic hipfire crosshair, centered ADS dot, and hitmarker.
 pub fn hud(draw: &mut dyn mod_api::DrawContext) {
     let now = now();
     let st = state();
     let Some(h) = st.held.as_ref() else { return };
     let data = &h.gun.data;
     let [w, hgt] = draw.size();
+    let (cx, cy) = (w / 2.0, hgt / 2.0);
 
+    // 1. Tactical bottom-right ammo & fire-mode panel with dark backing pill.
     let rounds = h.predicted.total();
     let reserve = if st.creative { "∞".to_owned() } else { st.ammo_in_inventory.to_string() };
     let big = format!("{rounds}");
@@ -448,47 +532,90 @@ pub fn hud(draw: &mut dyn mod_api::DrawContext) {
         FireMode::Auto => "AUTO",
         FireMode::Burst => "RAJADA",
     };
-    let x_right = w - 8.0;
-    let y = hgt - 40.0;
-    let color = if rounds == 0 { 0xFFFF5555 } else if rounds * 4 <= h.predicted.magazine_size(data) { 0xFFFFCC55 } else { 0xFFFFFFFF };
     let small_w = draw.text_width(&small);
     let big_w = draw.text_width(&big);
+    let mode_w = draw.text_width(mode);
+    let panel_w = (big_w + small_w).max(mode_w).max(68.0) + 14.0;
+    let panel_h = if h.reload.is_some() { 38.0 } else { 28.0 };
+    let px = w - panel_w - 6.0;
+    let py = hgt - panel_h - 14.0;
+
+    fill_rect(draw, px, py, panel_w, panel_h, 0x8810141A);
+    fill_rect(draw, px, py, 2.0, panel_h, if rounds == 0 { 0xFFFF5555 } else { 0xFF44CCFF });
+
+    let x_right = w - 12.0;
+    let y = py + 5.0;
+    let color = if rounds == 0 {
+        0xFFFF5555
+    } else if rounds * 4 <= h.predicted.magazine_size(data) {
+        0xFFFFCC55
+    } else {
+        0xFFFFFFFF
+    };
     draw.text(&small, [x_right - small_w, y], 0xFFAAAAAA, true);
     draw.text(&big, [x_right - small_w - big_w, y], color, true);
-    let mode_w = draw.text_width(mode);
-    draw.text(mode, [x_right - mode_w, y + 11.0], 0xFFCCCCCC, true);
+    draw.text(mode, [x_right - mode_w, y + 11.0], 0xFF99CCFF, true);
 
-    if h.reload.is_some() {
-        let label = "Recarregando...";
-        let lw = draw.text_width(label);
-        draw.text(label, [x_right - lw, y + 22.0], 0xFFCCCCCC, true);
+    // Animated reload progress bar.
+    if let Some((_, start, until)) = h.reload {
+        let total = (until - start).max(0.05);
+        let prog = ((now - start) / total).clamp(0.0, 1.0) as f32;
+        let bar_x = px + 6.0;
+        let bar_y = py + panel_h - 7.0;
+        let bar_w = panel_w - 12.0;
+        fill_rect(draw, bar_x, bar_y, bar_w, 3.0, 0xAA222830);
+        fill_rect(draw, bar_x, bar_y, bar_w * prog, 3.0, 0xFF55DDFF);
     }
 
-    if st.aim > 0.5 {
-        // Subtle centered ADS aiming dot so iron sights, dual-wield pistols, and staffs always align with true shot center.
-        let (cx, cy) = (w / 2.0, hgt / 2.0);
-        let draw_box = |draw: &mut dyn mod_api::DrawContext, r: f32, col: u32| {
-            draw.quad(
-                [
-                    [cx - r, cy - r],
-                    [cx + r, cy - r],
-                    [cx + r, cy + r],
-                    [cx - r, cy + r],
-                ],
-                col,
-            );
-        };
-        draw_box(draw, 1.5, 0xAA000000);
-        draw_box(draw, 0.85, 0xEEFFFFFF);
+    // 2. Dynamic hipfire crosshair -> collapses smoothly into subtle centered ADS dot.
+    if !render::hide_crosshair() {
+        let aim = st.aim as f32;
+        if aim > 0.55 {
+            // Subtle centered ADS aiming dot.
+            fill_rect(draw, cx - 1.5, cy - 1.5, 3.0, 3.0, 0xAA000000);
+            fill_rect(draw, cx - 0.8, cy - 0.8, 1.6, 1.6, 0xEEFFFFFF);
+        } else {
+            // Dynamic 4-bar tactical hipfire crosshair that expands with recoil & movement.
+            let fade = ((0.55 - aim) / 0.55).clamp(0.0, 1.0);
+            let a = (fade * 225.0) as u32;
+            let bg_a = (fade * 140.0) as u32;
+            let fg = (a << 24) | 0x00FFFFFF;
+            let bg = (bg_a << 24) | 0x00000000;
+            let gap = 3.5 + st.crosshair_bloom * (1.0 - aim * 0.6);
+            let len = 5.0;
+            // Center dot
+            fill_rect(draw, cx - 0.7, cy - 0.7, 1.4, 1.4, fg);
+            // Left / Right / Top / Bottom bars with thin shadow
+            fill_rect(draw, cx - gap - len - 0.6, cy - 1.0, len + 1.2, 2.0, bg);
+            fill_rect(draw, cx - gap - len, cy - 0.5, len, 1.0, fg);
+
+            fill_rect(draw, cx + gap - 0.6, cy - 1.0, len + 1.2, 2.0, bg);
+            fill_rect(draw, cx + gap, cy - 0.5, len, 1.0, fg);
+
+            fill_rect(draw, cx - 1.0, cy - gap - len - 0.6, 2.0, len + 1.2, bg);
+            fill_rect(draw, cx - 0.5, cy - gap - len, 1.0, len, fg);
+
+            fill_rect(draw, cx - 1.0, cy + gap - 0.6, 2.0, len + 1.2, bg);
+            fill_rect(draw, cx - 0.5, cy + gap, 1.0, len, fg);
+        }
     }
 
+    // 3. Crisp animated hitmarker (white hit, gold headshot, crimson kill).
     if now < st.hit_until {
-        let c = if st.hit_kill { 0xFFFF3333 } else if st.hit_head { 0xFFFFCC33 } else { 0xFFFFFFFF };
-        let (cx, cy) = (w / 2.0, hgt / 2.0);
+        let rem = ((st.hit_until - now) / if st.hit_kill { 0.36 } else { 0.22 }).clamp(0.0, 1.0) as f32;
+        let alpha = ((rem.sqrt() * 255.0) as u32).clamp(30, 255);
+        let rgb = if st.hit_kill {
+            0x00FF3333
+        } else if st.hit_head {
+            0x00FFCC22
+        } else {
+            0x00FFFFFF
+        };
+        let c = (alpha << 24) | rgb;
+        let kick = (1.0 - rem) * 2.5;
+        let (a, b) = (3.5 + kick, if st.hit_head || st.hit_kill { 8.5 + kick } else { 7.5 + kick });
+        let t = if st.hit_kill { 0.95 } else { 0.75 };
         for (sx, sy) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-            // A short diagonal stroke in each corner, 3 to 7 px from the centre.
-            let (a, b) = (3.0, 7.0);
-            let t = 0.7;
             draw.quad(
                 [
                     [cx + sx * a - sy * t, cy + sy * a + sx * t],

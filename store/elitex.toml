@@ -35,9 +35,9 @@ categories = ["equipment", "game-mechanics"]
 tags = ["guns", "weapons", "firearms", "3d", "vfx"]
 
 [[versions]]
-version = "0.2.1"
+version = "0.3.0"
 published = "2026-12-08"
 game = "26.3"
-file = "elitex-0.2.1.hmod"
-sha256 = "d1ce7e7cdb480613c35755b45bec352c7d0d4c7d7e7cf001d5508bebee8d7247"
-changelog = "Fixed invisible 3D weapon & muzzle flash models (resized 12 oversized >512px textures including Mustang & Sally, Wunderwaffe, MG 338, JRX, and flashes to fit Horizon's 1024x512 atlas), added dual-wield alternating muzzle flashes (flash_right/flash_left), and improved ADS accuracy, flatter bullet ballistics, hitbox margin (0.22), ADS recoil damping, and subtle centered ADS aiming dot. Built for Horizon Nightly 2026-12-06 (11cd443)."
+file = "elitex-0.3.0.hmod"
+sha256 = "4086edae3d734041ece22518b93e3bb13c78ff4780c9b939ead375a7249bcd81"
+changelog = "Major gameplay & polish update: real AoE splash damage & knockback for explosive/wonder weapons (Mustang & Sally, Ray Gun, Elemental Staffs), Wunderwaffe & Electric Staff chain lightning across up to 4 targets, Ice Staff frostbite/Slowness III, Fire Staff incendiary AoE, Wind Staff knockback blast, dynamic hipfire crosshair & centered ADS dot, animated reload bar & tactical HUD pill, dry-fire click + smart auto-reload, hit/headshot/kill audio cues, weapon mouse-turn inertia sway & strafe tilt, and fixed >512px textures so all 47 weapons & flashes render in 3D."

@@ -138,6 +138,9 @@ pub struct HandSnapshot {
     pub input_down: bool,
     pub input_side: bool,
     pub walk_dist: f32,
+    pub sway_yaw: f32,
+    pub sway_pitch: f32,
+    pub strafe_tilt: f32,
 }
 
 /// Renders the held Elite X 3D gun + player arms + muzzle flash + 3D ejected shells in first person.
@@ -383,6 +386,24 @@ pub fn render_hand(
         if deg.abs() > 1e-3 {
             draw.rotate_about(axis, deg, [0.0; 3]);
         }
+    }
+
+    // 4a2. Subtle mouse-turn weapon inertia sway, strafe roll tilt, and idle breathing (damped in ADS).
+    let hip_factor = 1.0 - aim_smooth;
+    let sway_scale = 0.12 + 0.88 * hip_factor;
+    let sway_x = (-snap.sway_yaw * 0.0045 * sway_scale).clamp(-0.035, 0.035);
+    let sway_y = (snap.sway_pitch * 0.0040 * sway_scale).clamp(-0.030, 0.030);
+    let breath_y = if hip_factor > 0.05 {
+        ((snap.now_s * 1.8).sin() as f32) * 0.0035 * hip_factor
+    } else {
+        0.0
+    };
+    if sway_x.abs() > 1e-5 || (sway_y + breath_y).abs() > 1e-5 {
+        draw.translate([sway_x, sway_y + breath_y, 0.0]);
+    }
+    let roll_deg = (snap.strafe_tilt * 2.2 - snap.sway_yaw * 0.45) * hip_factor;
+    if roll_deg.abs() > 1e-3 {
+        draw.rotate_about([0.0, 0.0, 1.0], roll_deg, [0.0; 3]);
     }
 
     // 4b. Exact TACZ `GunItemRendererWrapper.renderFirstPerson` + `applyFirstPersonPositioningTransform`:

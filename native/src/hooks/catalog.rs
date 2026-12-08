@@ -213,7 +213,7 @@ pub fn catalog() -> &'static Catalog {
                     id: files.id,
                     kind: index.get("type").str().unwrap_or("rifle").to_owned(),
                     sounds,
-                    iron_zoom: display.get("iron_zoom").f64_or(1.2).max(1.0),
+                    iron_zoom: display.get("iron_zoom").f64_or(1.25).max(1.22),
                     ammo_item,
                     geo_resource,
                     texture_sprite,
