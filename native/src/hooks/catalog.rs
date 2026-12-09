@@ -61,6 +61,8 @@ pub struct Gun {
     pub flash_sprite: Option<String>,
     /// Scale of the muzzle flash quad.
     pub flash_scale: f32,
+    /// Third-person held scale from `display.json` `transform.scale.thirdperson`.
+    pub thirdperson_scale: [f32; 3],
     /// Shell casing ejection config (if this weapon ejects casings).
     pub shell: Option<ShellConfig>,
     /// Tracer/impact VFX profile.
@@ -205,6 +207,10 @@ pub fn catalog() -> &'static Catalog {
             let mf = display.get("muzzle_flash");
             let flash_sprite = mf.get("texture").str().and_then(entity_sprite);
             let flash_scale = mf.get("scale").f64_or(1.0) as f32;
+            let thirdperson_scale = vec3_or(
+                display.get("transform").get("scale").get("thirdperson"),
+                [0.6, 0.6, 0.6],
+            );
             let shell = parse_shell(&display, &ammo_item);
             let vfx = classify_vfx(files.id, &data);
             guns.insert(
@@ -221,6 +227,7 @@ pub fn catalog() -> &'static Catalog {
                     default_anim_resource,
                     flash_sprite,
                     flash_scale,
+                    thirdperson_scale,
                     shell,
                     vfx,
                     data,

@@ -35,9 +35,9 @@ categories = ["equipment", "game-mechanics"]
 tags = ["guns", "weapons", "firearms", "3d", "vfx"]
 
 [[versions]]
-version = "0.3.0"
-published = "2026-12-08"
+version = "0.3.1"
+published = "2026-12-09"
 game = "26.3"
-file = "elitex-0.3.0.hmod"
-sha256 = "4086edae3d734041ece22518b93e3bb13c78ff4780c9b939ead375a7249bcd81"
-changelog = "Major gameplay & polish update: real AoE splash damage & knockback for explosive/wonder weapons (Mustang & Sally, Ray Gun, Elemental Staffs), Wunderwaffe & Electric Staff chain lightning across up to 4 targets, Ice Staff frostbite/Slowness III, Fire Staff incendiary AoE, Wind Staff knockback blast, dynamic hipfire crosshair & centered ADS dot, animated reload bar & tactical HUD pill, dry-fire click + smart auto-reload, hit/headshot/kill audio cues, weapon mouse-turn inertia sway & strafe tilt, and fixed >512px textures so all 47 weapons & flashes render in 3D."
+file = "elitex-0.3.1.hmod"
+sha256 = "9e4f177701eae7aae334f7aa5410f3132b6166660a115d9478fd4bd6c840578d"
+changelog = "Fix crafting progression, add full 3D third-person weapon rendering, and overhaul the 2-block Gun Smith Table: remove all 77 vanilla crafting-table recipes so only `elitex:elitebench` is crafted on the normal crafting table (and automatically unlocked in the Crafting Table Recipe Book); fix invisible ground block under the bench (`occludes: false`); make both blocks of the 2-block bench solid, interactable, and linked on place/break with proper drops; show each weapon's ammo right next to its craft in the Gun Smith Table (clickable to jump straight to crafting that ammo) + 2-column material grid + safe >64 stack splitting; render all 47 3D weapons (with fullbright parts, recoil kick, and muzzle flash) in third person."

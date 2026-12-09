@@ -1,8 +1,8 @@
 # Elite X Quality Guns — Horizon (Rust 26.3)
 
-Port completo em Rust do **Elite X Quality Guns** para o **[Horizon](https://playhorizon.dev)** (Minecraft 26.3 em Rust) — agora em **um único arquivo `.hmod` (30,26 MiB)** com o motor Rust + todos os assets juntos!
+Port completo em Rust do **Elite X Quality Guns** para o **[Horizon](https://playhorizon.dev)** (Minecraft 26.3 em Rust) — agora em **um único arquivo `.hmod` (30,24 MiB)** com o motor Rust + todos os assets juntos!
 
-📦 **Download direto:** **[Release v0.3.0](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
+📦 **Download direto:** **[Release v0.3.1](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
 
 ## Instalação fácil pelo Horizon Launcher (sem terminal / sem código)
 

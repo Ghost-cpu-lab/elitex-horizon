@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use elitex_engine::anim::{AnimSet, Clip, Controller, Pose};
 use elitex_engine::geo::Geo;
@@ -14,12 +15,13 @@ use elitex_engine::mat::{
     Mat4,
 };
 use mod_api::{
-    BlockEntityDrawContext, ClientHost, CubeDeformation, CubeListBuilder, Flow, Hand, Identifier,
-    LayerDefinition, MeshDefinition, ModelPart, ModelPolygon, ModelVertex, PackType, PartPose,
-    RenderHandEvent, SoundPlay,
+    BlockEntityDrawContext, ClientHost, CubeDeformation, CubeListBuilder, EquipmentRenderPart,
+    EquipmentRenderSlot, Flow, Hand, HumanoidPart, Identifier, LayerDefinition, LivingRef,
+    MeshDefinition, ModelPart, ModelPolygon, ModelVertex, PackType, PartPose, RenderHandEvent,
+    RenderPlayerPostEvent, RenderWornEquipmentEvent, SoundPlay,
 };
 
-use super::catalog::{sound_event, Gun, ShellConfig};
+use super::catalog::{catalog, sound_event, Gun, ShellConfig};
 
 const FLASH_DURATION_S: f64 = 0.055;
 const SHOOT_SWAY_TIME_S: f64 = 0.28;
@@ -32,6 +34,10 @@ struct GunAssets {
     anims: AnimSet,
     idle_inv: Mat4,
     iron_inv: Mat4,
+    thirdperson_inv: Mat4,
+    thirdperson_part: Arc<ModelPart>,
+    thirdperson_illuminated: Vec<(Mat4, Arc<ModelPart>)>,
+    thirdperson_muzzles: Vec<Mat4>,
     root_idx: Option<usize>,
     magazine_idx: Option<usize>,
     left_hand_path: Option<Vec<usize>>,
@@ -70,12 +76,27 @@ struct ActiveAnim {
     shells: VecDeque<LiveShell>,
 }
 
+/// Recent held-gun record per entity id, populated by `get_arm_pose` so third-person rendering
+/// works for both the local player and remote players in multiplayer.
+#[derive(Clone, Copy)]
+struct HeldGunRecord {
+    gun: &'static Gun,
+    main_arm_left: bool,
+    seen_at: Instant,
+}
+
+const HELD_RECORD_TTL: Duration = Duration::from_millis(350);
+
 struct RenderState {
     cache: HashMap<&'static str, Option<Arc<GunAssets>>>,
     shell_models: HashMap<&'static str, Option<Arc<ModelPart>>>,
     active: Option<ActiveAnim>,
     pending_events: Vec<AnimInput>,
     pending_shot_time: Option<f64>,
+    last_local_shot_instant: Option<Instant>,
+    local_shot_seed: u64,
+    local_entity_id: Option<u32>,
+    held_by_entity: HashMap<u32, HeldGunRecord>,
 }
 
 static RENDER: LazyLock<Mutex<RenderState>> = LazyLock::new(|| {
@@ -85,6 +106,10 @@ static RENDER: LazyLock<Mutex<RenderState>> = LazyLock::new(|| {
         active: None,
         pending_events: Vec::new(),
         pending_shot_time: None,
+        last_local_shot_instant: None,
+        local_shot_seed: 0,
+        local_entity_id: None,
+        held_by_entity: HashMap::new(),
     })
 });
 
@@ -98,6 +123,7 @@ pub fn clear_cache() {
     st.cache.clear();
     st.shell_models.clear();
     st.active = None;
+    st.held_by_entity.clear();
 }
 
 /// Queues a gameplay animation trigger (`Shoot`, `Reload`, `Bolt`, `Inspect`, `FireMode`).
@@ -105,8 +131,237 @@ pub fn trigger(input: AnimInput, now_s: f64) {
     let mut st = render_state();
     if input == AnimInput::Shoot {
         st.pending_shot_time = Some(now_s);
+        st.last_local_shot_instant = Some(Instant::now());
+        st.local_shot_seed = st.local_shot_seed.wrapping_add(1);
     }
     st.pending_events.push(input);
+}
+
+/// Records the weapon held in a player's main hand during `get_arm_pose` so third-person rendering
+/// and worn-equipment hiding know which Elite X gun each player (local or remote) is holding.
+pub fn record_arm_pose(entity_id: u32, hand: Hand, gun: Option<&'static Gun>, main_arm_left: bool) {
+    if hand != Hand::Main {
+        return;
+    }
+    let mut st = render_state();
+    match gun {
+        Some(g) => {
+            st.held_by_entity.insert(
+                entity_id,
+                HeldGunRecord {
+                    gun: g,
+                    main_arm_left,
+                    seen_at: Instant::now(),
+                },
+            );
+        }
+        None => {
+            st.held_by_entity.remove(&entity_id);
+        }
+    }
+}
+
+fn local_mainhand_gun(host: &dyn ClientHost) -> Option<&'static Gun> {
+    let player = host.local_player()?;
+    let stack = LivingRef::new(player.entity()).hand_item(host, Hand::Main)?;
+    catalog().get(&stack.item().id(host))
+}
+
+/// Hides the flat vanilla 2D item in a player's main hand whenever they hold an Elite X gun,
+/// so `render_player_post` can draw the full 3D Bedrock firearm model cleanly in its place.
+pub fn render_worn_equipment(
+    host: &dyn ClientHost,
+    event: &mut RenderWornEquipmentEvent<'_>,
+) {
+    if event.entity.kind != "minecraft:player" {
+        return;
+    }
+    let holds_gun = {
+        let st = render_state();
+        if st.local_entity_id == Some(event.entity.id) {
+            local_mainhand_gun(host).is_some()
+        } else {
+            st.held_by_entity
+                .get(&event.entity.id)
+                .is_some_and(|r| r.seen_at.elapsed() <= HELD_RECORD_TTL)
+        }
+    };
+    if holds_gun {
+        event
+            .equipment
+            .hide(EquipmentRenderSlot::MainHand, EquipmentRenderPart::Base);
+    }
+}
+
+/// Renders the full 3D Bedrock firearm model (plus fullbright `*_illuminated` parts and muzzle
+/// flash) attached to the player's posed arm in third person (local F5 front/back & multiplayer).
+pub fn render_player_post(host: &dyn ClientHost, event: &mut RenderPlayerPostEvent<'_>) {
+    if event.player.death_time > 0 {
+        return;
+    }
+    let Some(parts) = event.parts else {
+        return;
+    };
+
+    let (gun, left_arm, assets, local_shot_dt, local_seed) = {
+        let mut st = render_state();
+        if event.who.local {
+            st.local_entity_id = Some(event.player.id);
+        }
+        let rec = st
+            .held_by_entity
+            .get(&event.player.id)
+            .copied()
+            .filter(|r| r.seen_at.elapsed() <= HELD_RECORD_TTL);
+        let gun = if event.who.local {
+            local_mainhand_gun(host)
+        } else {
+            rec.map(|r| r.gun)
+        };
+        let Some(gun) = gun else {
+            return;
+        };
+        let left_arm = rec.is_some_and(|r| r.main_arm_left);
+        let Some(assets) = get_or_load(&mut st.cache, host, gun) else {
+            return;
+        };
+        let local_shot_dt = if event.who.local {
+            st.last_local_shot_instant
+                .map(|t| t.elapsed().as_secs_f32())
+        } else {
+            None
+        };
+        (gun, left_arm, assets, local_shot_dt, st.local_shot_seed)
+    };
+
+    let Some(texture_sprite) = gun.texture_sprite.as_deref() else {
+        return;
+    };
+
+    let arm_part = if left_arm {
+        HumanoidPart::LeftArm
+    } else {
+        HumanoidPart::RightArm
+    };
+    let Some(arm) = parts.get(arm_part) else {
+        return;
+    };
+    if !arm.visible {
+        return;
+    }
+
+    let slim = if event.who.local {
+        host.local_player_arm_skin().is_some_and(|(_, s)| s)
+    } else {
+        false
+    };
+
+    let draw: &mut dyn BlockEntityDrawContext = &mut *event.draw;
+    let base_light = draw.light();
+    draw.push();
+
+    // 1. Convert from `mob_pose` (`T(feet - cam) * Ry(-body_yaw)`) to exact `PlayerModel` space:
+    //    `Ry(180) * S(-1, -1, 1) == Rx(180)` (proper rotation, preserves triangle winding),
+    //    followed by `AvatarRenderer.scale(0.9375)` and `T(0, -1.501, 0)`.
+    draw.rotate_about([1.0, 0.0, 0.0], 180.0, [0.0; 3]);
+    draw.scale([0.9375, 0.9375, 0.9375]);
+    draw.translate([0.0, -1.501, 0.0]);
+
+    // 2. Walk down the posed arm bone (`ModelPart.translateAndRotate` + slim hand offset).
+    let slim_off = if slim {
+        if left_arm { -0.5 } else { 0.5 }
+    } else {
+        0.0
+    };
+    let ap = arm.pose;
+    draw.translate([(ap.x + slim_off) / 16.0, ap.y / 16.0, ap.z / 16.0]);
+    if ap.z_rot.abs() > 1e-5 {
+        draw.rotate_about([0.0, 0.0, 1.0], ap.z_rot.to_degrees(), [0.0; 3]);
+    }
+    if ap.y_rot.abs() > 1e-5 {
+        draw.rotate_about([0.0, 1.0, 0.0], ap.y_rot.to_degrees(), [0.0; 3]);
+    }
+    if ap.x_rot.abs() > 1e-5 {
+        draw.rotate_about([1.0, 0.0, 0.0], ap.x_rot.to_degrees(), [0.0; 3]);
+    }
+    if (ap.x_scale - 1.0).abs() > 1e-4
+        || (ap.y_scale - 1.0).abs() > 1e-4
+        || (ap.z_scale - 1.0).abs() > 1e-4
+    {
+        draw.scale([ap.x_scale, ap.y_scale, ap.z_scale]);
+    }
+
+    // 3. Exact `ItemInHandLayer.submitArmWithItem` (`hand_base`) transform into item space:
+    //    (0,0,0) sits in the player's fist, +X is right, +Y is up, -Z is barrel forward.
+    draw.rotate_about([1.0, 0.0, 0.0], -90.0, [0.0; 3]);
+    draw.rotate_about([0.0, 1.0, 0.0], 180.0, [0.0; 3]);
+    draw.translate([
+        if left_arm { -1.0 } else { 1.0 } / 16.0,
+        2.0 / 16.0,
+        -10.0 / 16.0,
+    ]);
+
+    // 4. Subtle third-person firing kickback for the local player.
+    if let Some(dt) = local_shot_dt {
+        if dt >= 0.0 && dt < 0.14 {
+            let k = 1.0 - (dt / 0.14);
+            let k = k * k;
+            draw.translate([0.0, 0.008 * k, 0.045 * k]);
+            draw.rotate_about([1.0, 0.0, 0.0], 5.5 * k, [0.0; 3]);
+        }
+    }
+
+    // 5. TACZ third-person scale + `thirdperson_hand` positioning node inverse.
+    draw.scale(gun.thirdperson_scale);
+    draw.translate([0.0, 1.5, 0.0]);
+    draw.rotate_about([0.0, 0.0, 1.0], 180.0, [0.0; 3]);
+    draw.translate([0.0, 1.5, 0.0]);
+    apply_rigid(draw, &assets.thirdperson_inv);
+    draw.translate([0.0, -1.5, 0.0]);
+
+    // 6. Main 3D Bedrock gun geometry.
+    draw.model_part(&assets.thirdperson_part, texture_sprite, 0xFFFFFF);
+
+    // 7. Fullbright `*_illuminated` parts (glowing sights, Ray Gun coils, Wunderwaffe bulbs, staffs).
+    if !assets.thirdperson_illuminated.is_empty() {
+        draw.set_light(0x00F0_00F0);
+        for (mat, part) in &assets.thirdperson_illuminated {
+            draw.push();
+            apply_rigid(draw, mat);
+            draw.model_part(part, texture_sprite, 0xFFFFFF);
+            draw.pop();
+        }
+        draw.set_light(base_light);
+    }
+
+    // 8. Third-person muzzle flash when the local player fires.
+    if let (Some(dt), Some(flash_sprite)) = (local_shot_dt, gun.flash_sprite.as_deref()) {
+        if dt >= 0.0 && dt < FLASH_DURATION_S as f32 && !assets.thirdperson_muzzles.is_empty() {
+            let mat = &assets.thirdperson_muzzles[(local_seed as usize) % assets.thirdperson_muzzles.len()];
+            let half = (FLASH_DURATION_S * 0.5) as f32;
+            let ramp = if dt < half {
+                (dt / half).clamp(0.35, 1.0)
+            } else {
+                (1.0 - (dt - half) / half).clamp(0.25, 1.0)
+            };
+            let base_s = 0.28 * gun.flash_scale.clamp(0.5, 2.8) * ramp;
+            let roll = hash_f32(local_seed.wrapping_mul(0x517C_C1B7)) * 360.0;
+
+            draw.push();
+            draw.set_light(0x00F0_00F0);
+            apply_rigid(draw, mat);
+            draw.rotate_about([0.0, 0.0, 1.0], roll, [0.0; 3]);
+            draw_double_sided_quad(draw, flash_sprite, base_s, 0.0, 0xFFFFFF);
+            draw.push();
+            draw.rotate_about([0.0, 0.0, 1.0], 45.0, [0.0; 3]);
+            draw_double_sided_quad(draw, flash_sprite, base_s * 0.58, -0.04, 0xFFF2CC);
+            draw.pop();
+            draw.set_light(base_light);
+            draw.pop();
+        }
+    }
+
+    draw.pop();
 }
 
 /// Returns true while the gun's inspect animation wants the crosshair hidden.
@@ -675,6 +930,11 @@ fn load_gun_assets(host: &dyn ClientHost, gun: &Gun) -> Option<GunAssets> {
         .path("iron_view")
         .map(|p| positioning_node_inverse(&geo, &p))
         .unwrap_or(idle_inv);
+    let thirdperson_inv = geo
+        .path("thirdperson_hand")
+        .or_else(|| geo.path("root"))
+        .map(|p| positioning_node_inverse(&geo, &p))
+        .unwrap_or(Mat4::IDENTITY);
 
     let root_idx = geo.find("root");
     let magazine_idx = geo.find("magazine");
@@ -701,6 +961,35 @@ fn load_gun_assets(host: &dyn ClientHost, gun: &Gun) -> Option<GunAssets> {
         .filter_map(|(i, b)| geo.path(&b.name).map(|p| (i, p)))
         .collect();
 
+    // Pre-bake rest-pose third-person geometry so rendering any number of players in third person
+    // does zero per-frame mesh building.
+    let rest_pose = Pose::new(geo.bones.len());
+    let thirdperson_part = Arc::new(build_posed_root_parts(
+        &geo,
+        &bone_polys,
+        magazine_idx,
+        &rest_pose,
+        1,
+        true,
+    ));
+    let thirdperson_illuminated: Vec<(Mat4, Arc<ModelPart>)> = illuminated_paths
+        .iter()
+        .filter(|&&(bone_idx, _)| is_bone_visible(&geo, &rest_pose, bone_idx, 1, true))
+        .map(|&(bone_idx, ref path)| {
+            let mat = bone_world_matrix(&geo, &rest_pose, path);
+            let leaf = Arc::new(ModelPart::new(
+                bone_polys[bone_idx].clone(),
+                Vec::new(),
+                PartPose::ZERO,
+            ));
+            (mat, leaf)
+        })
+        .collect();
+    let thirdperson_muzzles: Vec<Mat4> = muzzle_paths
+        .iter()
+        .map(|path| bone_world_matrix(&geo, &rest_pose, path))
+        .collect();
+
     crate::elog!(
         "loaded 3D model {} ({} bones, {} faces, {} illuminated)",
         gun.id,
@@ -715,6 +1004,10 @@ fn load_gun_assets(host: &dyn ClientHost, gun: &Gun) -> Option<GunAssets> {
         anims,
         idle_inv,
         iron_inv,
+        thirdperson_inv,
+        thirdperson_part,
+        thirdperson_illuminated,
+        thirdperson_muzzles,
         root_idx,
         magazine_idx,
         left_hand_path,
@@ -937,15 +1230,32 @@ fn build_posed_root(
     ammo: u32,
     bullet_in_barrel: bool,
 ) -> ModelPart {
-    let children: Vec<(String, ModelPart)> = assets
-        .geo
+    build_posed_root_parts(
+        &assets.geo,
+        &assets.bone_polys,
+        assets.magazine_idx,
+        pose,
+        ammo,
+        bullet_in_barrel,
+    )
+}
+
+fn build_posed_root_parts(
+    geo: &Geo,
+    bone_polys: &[Vec<ModelPolygon>],
+    magazine_idx: Option<usize>,
+    pose: &Pose,
+    ammo: u32,
+    bullet_in_barrel: bool,
+) -> ModelPart {
+    let children: Vec<(String, ModelPart)> = geo
         .roots
         .iter()
         .map(|&idx| {
-            let name = assets.geo.bones[idx].name.clone();
+            let name = geo.bones[idx].name.clone();
             (
                 name,
-                build_posed_bone(assets, pose, idx, ammo, bullet_in_barrel),
+                build_posed_bone(geo, bone_polys, magazine_idx, pose, idx, ammo, bullet_in_barrel),
             )
         })
         .collect();
@@ -953,13 +1263,15 @@ fn build_posed_root(
 }
 
 fn build_posed_bone(
-    assets: &GunAssets,
+    geo: &Geo,
+    bone_polys: &[Vec<ModelPolygon>],
+    magazine_idx: Option<usize>,
     pose: &Pose,
     idx: usize,
     ammo: u32,
     bullet_in_barrel: bool,
 ) -> ModelPart {
-    let b = &assets.geo.bones[idx];
+    let b = &geo.bones[idx];
     let name = b.name.as_str();
 
     // TACZ default attachment/magazine visibility (no attachments equipped yet).
@@ -1001,8 +1313,8 @@ fn build_posed_bone(
             .iter()
             .map(|&c| {
                 (
-                    assets.geo.bones[c].name.clone(),
-                    build_posed_bone(assets, pose, c, ammo, bullet_in_barrel),
+                    geo.bones[c].name.clone(),
+                    build_posed_bone(geo, bone_polys, magazine_idx, pose, c, ammo, bullet_in_barrel),
                 )
             })
             .collect()
@@ -1011,7 +1323,7 @@ fn build_posed_bone(
     };
 
     let mut polys = if visible && !skip_draw {
-        assets.bone_polys[idx].clone()
+        bone_polys[idx].clone()
     } else {
         Vec::new()
     };
@@ -1020,13 +1332,13 @@ fn build_posed_bone(
     // has no custom child mesh of its own, mirror `magazine`'s geometry & children under it so
     // tactical reloads actually show the second magazine in the player's hand!
     if visible && name == "additional_magazine" && children.is_empty() && polys.is_empty() {
-        if let Some(mag_idx) = assets.magazine_idx {
-            let mag_b = &assets.geo.bones[mag_idx];
-            polys = assets.bone_polys[mag_idx].clone();
+        if let Some(mag_idx) = magazine_idx {
+            let mag_b = &geo.bones[mag_idx];
+            polys = bone_polys[mag_idx].clone();
             for &mc in &mag_b.children {
                 children.push((
-                    assets.geo.bones[mc].name.clone(),
-                    build_posed_bone(assets, pose, mc, ammo, bullet_in_barrel),
+                    geo.bones[mc].name.clone(),
+                    build_posed_bone(geo, bone_polys, magazine_idx, pose, mc, ammo, bullet_in_barrel),
                 ));
             }
         }

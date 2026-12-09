@@ -16,8 +16,9 @@ use elitex_engine::stack::GunStack;
 use mod_api::item::item_stack::ItemStack;
 use mod_api::{
     BlockEntityPart, BlockEntityRenderBoundingBoxEvent, BlockEntitySubmitEvent, BlockMetadata,
-    BlockPart, ClientHost, DrawContext, Flow, Hand, Host, HostBlockStates, HostSide, Identifier,
-    InteractionResult, ItemKey, ModelPart, ModelPolygon, ModelVertex, PackType, PartPose,
+    BlockPart, BlockUpdateFlags, ClientHost, DrawContext, EntityPlaceEvent, Flow, Hand, Host,
+    HostBlockStates, HostSide, Identifier, InteractionResult, ItemKey, ItemPart, ModelPart,
+    ModelPolygon, ModelVertex, OnBlockPlacedByEvent, PackType, PartPose, PlayerDestroyedBlockEvent,
     PlayerRef, Registrar, RightClickBlockEvent, ScreenMouseButtonPressedPreEvent,
     ScreenMouseScrolledPreEvent, ScreenRenderPostEvent, ServerHost, SoundPlay, SoundSource,
 };
@@ -29,6 +30,7 @@ use super::stack_nbt;
 
 const MOD_ID: &str = "elitex";
 const BENCH_BLOCK: &str = "elitex:elitebench";
+const BENCH_PART_BLOCK: &str = "elitex:elitebench_part";
 const BENCH_GEO: &str = "elitex:tacz/geo/block/elitebench.json";
 const BENCH_SPRITE: &str = "elitex:entity/tacz/block/uv/elitebench";
 
@@ -148,7 +150,83 @@ impl BlockEntityPart for BenchPart {
     }
 }
 
-/// Registers the `elitex:elitebench` block entity type & 3D renderer for `elitex:elitebench`.
+/// World-block offset from the primary `elitex:elitebench` block to its companion
+/// `elitex:elitebench_part` block, matching the 2-block-wide 3D `elitebench.json` mesh.
+fn partner_offset(facing: &str) -> [i32; 3] {
+    match facing {
+        "south" => [-1, 0, 0],
+        "west" => [0, 0, 1],
+        "north" => [1, 0, 0],
+        "east" => [0, 0, -1],
+        _ => [1, 0, 0],
+    }
+}
+
+fn add_pos(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
+    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
+}
+
+fn sub_pos(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn is_bench_block(name: &str) -> bool {
+    name == BENCH_BLOCK || name == BENCH_PART_BLOCK
+}
+
+fn is_replaceable_block(name: &str) -> bool {
+    matches!(
+        name,
+        "minecraft:air"
+            | "minecraft:cave_air"
+            | "minecraft:void_air"
+            | "minecraft:short_grass"
+            | "minecraft:tall_grass"
+            | "minecraft:fern"
+            | "minecraft:large_fern"
+            | "minecraft:dead_bush"
+            | "minecraft:snow"
+            | "minecraft:water"
+            | "minecraft:vine"
+            | "minecraft:seagrass"
+            | "minecraft:leaf_litter"
+            | "minecraft:wildflowers"
+    )
+}
+
+struct BenchItemPart;
+
+#[mod_api::horizon_part]
+impl ItemPart for BenchItemPart {
+    fn on_block_placed_by(&self, host: &mut dyn ServerHost, event: &mut OnBlockPlacedByEvent<'_>) {
+        if host.block_states().name(event.state.block()) != Ok(BENCH_BLOCK) {
+            return;
+        }
+        let facing = host
+            .block_states()
+            .property((&event.state).into(), "facing")
+            .ok()
+            .flatten()
+            .unwrap_or("north")
+            .to_owned();
+        let Some(level) = event.placer.and_then(|p| p.level(host)) else {
+            return;
+        };
+        let other_pos = add_pos(event.pos, partner_offset(&facing));
+        let Some(part_state) = host.block_state_id(&format!("{BENCH_PART_BLOCK}[facing={facing}]"))
+        else {
+            return;
+        };
+        let _ = level.set_block(
+            host,
+            other_pos,
+            part_state,
+            BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS,
+        );
+    }
+}
+
+/// Registers the `elitex:elitebench` block entity type, 3D renderer, and 2-block placement handler.
 pub fn register(r: &mut dyn Registrar) {
     let key = r
         .block_entity_type("elitebench")
@@ -156,6 +234,72 @@ pub fn register(r: &mut dyn Registrar) {
         .build();
     if let Err(e) = r.block_entity_part(&key, BenchPart) {
         crate::elog!("could not attach BenchPart: {e}");
+    }
+    let item_key = r.item_key(BENCH_BLOCK);
+    r.item_part(item_key, BenchItemPart);
+}
+
+/// Prevents placing `elitex:elitebench` when the adjacent 2nd block cell is obstructed.
+pub fn entity_place(host: &mut dyn ServerHost, event: &mut EntityPlaceEvent) -> Flow {
+    if host.block_states().name(event.state.block()) != Ok(BENCH_BLOCK) {
+        return Flow::Continue;
+    }
+    let facing = host
+        .block_states()
+        .property((&event.state).into(), "facing")
+        .ok()
+        .flatten()
+        .unwrap_or("north")
+        .to_owned();
+    let Some(level) = event.placer.and_then(|e| e.level(host)) else {
+        return Flow::Continue;
+    };
+    let pos = [event.pos.x, event.pos.y, event.pos.z];
+    let other_pos = add_pos(pos, partner_offset(&facing));
+    let Some(existing) = level.block_state(host, other_pos) else {
+        event.cancelled = true;
+        return Flow::Cancel;
+    };
+    let existing_name = host
+        .block_states()
+        .name(existing.block())
+        .unwrap_or("")
+        .to_owned();
+    if !is_replaceable_block(&existing_name) {
+        event.cancelled = true;
+        return Flow::Cancel;
+    }
+    Flow::Continue
+}
+
+/// Removes the companion half when either half of the 2-block bench is broken by a player.
+pub fn player_destroyed_block(host: &mut dyn ServerHost, event: &mut PlayerDestroyedBlockEvent) {
+    let Ok(name) = host.block_states().name(event.state.block()).map(str::to_owned) else {
+        return;
+    };
+    if !is_bench_block(&name) {
+        return;
+    }
+    let facing = host
+        .block_states()
+        .property((&event.state).into(), "facing")
+        .ok()
+        .flatten()
+        .unwrap_or("north")
+        .to_owned();
+    let Some(level) = host.players().acting_player().and_then(|p| p.level(host)) else {
+        return;
+    };
+    let off = partner_offset(&facing);
+    let (other_pos, expected_partner) = if name == BENCH_BLOCK {
+        (add_pos(event.pos, off), BENCH_PART_BLOCK)
+    } else {
+        (sub_pos(event.pos, off), BENCH_BLOCK)
+    };
+    if let Some(other_state) = level.block_state(host, other_pos) {
+        if host.block_states().name(other_state.block()) == Ok(expected_partner) {
+            let _ = level.remove_block(host, other_pos, false);
+        }
     }
 }
 
@@ -182,7 +326,11 @@ pub fn right_click_block(host: HostSide<'_>, event: &mut RightClickBlockEvent<'_
             let Some(state) = level.block_state(client, pos) else {
                 return Flow::Continue;
             };
-            if client.block_states().name(state.block()) != Ok(BENCH_BLOCK) {
+            if !client
+                .block_states()
+                .name(state.block())
+                .is_ok_and(is_bench_block)
+            {
                 return Flow::Continue;
             }
             open_gui(client);
@@ -203,8 +351,41 @@ pub fn right_click_block(host: HostSide<'_>, event: &mut RightClickBlockEvent<'_
             let Some(state) = level.block_state(server, pos) else {
                 return Flow::Continue;
             };
-            if server.block_states().name(state.block()) != Ok(BENCH_BLOCK) {
+            let Ok(block_name) = server.block_states().name(state.block()).map(str::to_owned) else {
                 return Flow::Continue;
+            };
+            if !is_bench_block(&block_name) {
+                return Flow::Continue;
+            }
+            // Auto-heal older worlds where `elitex:elitebench` was placed before `elitebench_part` existed.
+            if block_name == BENCH_BLOCK {
+                let facing = server
+                    .block_states()
+                    .property((&state).into(), "facing")
+                    .ok()
+                    .flatten()
+                    .unwrap_or("north")
+                    .to_owned();
+                let other_pos = add_pos(pos, partner_offset(&facing));
+                if let Some(other_state) = level.block_state(server, other_pos) {
+                    let other_name = server
+                        .block_states()
+                        .name(other_state.block())
+                        .unwrap_or("")
+                        .to_owned();
+                    if is_replaceable_block(&other_name) {
+                        if let Some(part_state) =
+                            server.block_state_id(&format!("{BENCH_PART_BLOCK}[facing={facing}]"))
+                        {
+                            let _ = level.set_block(
+                                server,
+                                other_pos,
+                                part_state,
+                                BlockUpdateFlags::NEIGHBORS | BlockUpdateFlags::CLIENTS,
+                            );
+                        }
+                    }
+                }
             }
             // Cancel the underlying stonecutter template menu on server; client opens our ModScreen.
             *event.cancellation_result = InteractionResult::Success;
@@ -255,6 +436,13 @@ fn recipes_in(cat: Category) -> Vec<(usize, &'static BenchRecipe)> {
         .collect()
 }
 
+fn find_ammo_recipe(ammo_id: &str) -> Option<(usize, &'static BenchRecipe)> {
+    recipes_in(Category::Ammo)
+        .into_iter()
+        .enumerate()
+        .find_map(|(idx_in_cat, (_, r))| (r.item_id == ammo_id).then_some((idx_in_cat, r)))
+}
+
 struct Layout {
     px: f32,
     py: f32,
@@ -272,13 +460,14 @@ struct Layout {
     det_y: f32,
     det_w: f32,
     det_h: f32,
+    ammo_rect: [f32; 4],
     craft_rect: [f32; 4],
     close_rect: [f32; 4],
 }
 
 fn compute_layout(sw: f32, sh: f32) -> Layout {
-    let pw = 396.0f32.min((sw - 16.0).max(260.0));
-    let ph = 238.0f32.min((sh - 16.0).max(180.0));
+    let pw = 408.0f32.min((sw - 16.0).max(260.0));
+    let ph = 256.0f32.min((sh - 16.0).max(180.0));
     let px = ((sw - pw) * 0.5).floor();
     let py = ((sh - ph) * 0.5).floor();
     let header_h = 20.0;
@@ -287,11 +476,12 @@ fn compute_layout(sw: f32, sh: f32) -> Layout {
     let body_y = tab_y + tab_h + 5.0;
     let body_h = (py + ph - body_y - 6.0).max(80.0);
     let list_x = px + 6.0;
-    let list_w = (pw * 0.44).floor();
+    let list_w = (pw * 0.43).floor();
     let row_h = 22.0;
     let visible_rows = ((body_h - 4.0) / row_h).floor().max(1.0) as usize;
     let det_x = list_x + list_w + 6.0;
     let det_w = (px + pw - det_x - 6.0).max(100.0);
+    let ammo_rect = [det_x + 6.0, body_y + 73.0, det_w - 12.0, 18.0];
     let btn_w = (det_w - 16.0).clamp(90.0, 140.0);
     let btn_h = 20.0;
     let craft_rect = [
@@ -318,6 +508,7 @@ fn compute_layout(sw: f32, sh: f32) -> Layout {
         det_y: body_y,
         det_w,
         det_h: body_h,
+        ammo_rect,
         craft_rect,
         close_rect,
     }
@@ -556,11 +747,11 @@ pub fn screen_render_post(host: &dyn ClientHost, event: &mut ScreenRenderPostEve
         let sub = format!("{}  |  Produz: {}x", recipe.category.label(), recipe.count);
         draw.text(&sub, [info_x, lay.det_y + 20.0], 0xFF9AA5B8, true);
 
-        let mut cur_y = icon_box[1] + 42.0;
+        let mut cur_y = icon_box[1] + 39.0;
 
-        // Weapon stats box if this recipe produces a gun in `catalog()`
+        // Weapon stats box + clickable ammo indicator if this recipe produces a gun in `catalog()`
         if let Some(gun) = catalog().get(recipe.item_id) {
-            let stats_rect = [lay.det_x + 6.0, cur_y, lay.det_w - 12.0, 28.0];
+            let stats_rect = [lay.det_x + 6.0, cur_y, lay.det_w - 12.0, 25.0];
             draw_box(draw, stats_rect, 0xFF181D28, 0xFF2D3545);
             let dmg = gun.data.bullet.damage;
             let rpm = gun.data.rpm;
@@ -578,57 +769,148 @@ pub fn screen_render_post(host: &dyn ClientHost, event: &mut ScreenRenderPostEve
             let col2_x = stats_rect[0] + (stats_rect[2] * 0.50).floor();
             draw.text(
                 &format!("Dano: {:.1}", dmg),
-                [stats_rect[0] + 5.0, stats_rect[1] + 4.0],
+                [stats_rect[0] + 5.0, stats_rect[1] + 3.0],
                 0xFFFFB74D,
                 true,
             );
             draw.text(
                 &format!("RPM: {}", rpm),
-                [col2_x, stats_rect[1] + 4.0],
+                [col2_x, stats_rect[1] + 3.0],
                 0xFF81D4FA,
                 true,
             );
             draw.text(
                 &format!("Pente: {}", mag),
-                [stats_rect[0] + 5.0, stats_rect[1] + 15.0],
+                [stats_rect[0] + 5.0, stats_rect[1] + 14.0],
                 0xFFA5D6A7,
                 true,
             );
             let m_txt = truncate_to_width(draw, &modes.join("/"), stats_rect[2] * 0.48);
-            draw.text(&m_txt, [col2_x, stats_rect[1] + 15.0], 0xFFD8DEE9, true);
-            cur_y += 33.0;
-        }
+            draw.text(&m_txt, [col2_x, stats_rect[1] + 14.0], 0xFFD8DEE9, true);
 
-        // Materials list
-        draw.text("Materiais:", [lay.det_x + 8.0, cur_y], 0xFFD99B26, true);
-        cur_y += 12.0;
-
-        let max_mat_y = lay.craft_rect[1] - 14.0;
-        for &(ing, need) in recipe.materials {
-            if cur_y + 16.0 > max_mat_y {
-                break;
+            // Ammo indicator bar (click to jump directly to this ammo's craft recipe!)
+            let ammo_hov = hit_rect(m, lay.ammo_rect);
+            draw_box(
+                draw,
+                lay.ammo_rect,
+                if ammo_hov { 0xFF252D3D } else { 0xFF191F2C },
+                if ammo_hov { 0xFFD99B26 } else { 0xFF344055 },
+            );
+            if let Some(akey) = resolve_item_key(host, &gun.ammo_item) {
+                draw.item(akey, [lay.ammo_rect[0] + 3.0, lay.ammo_rect[1] + 2.0], 14.0);
             }
-            let have = count_matching(&inv, ing);
-            let ok = creative || have >= need;
-            if let Some(key) = resolve_item_key(host, ing.icon_item()) {
-                draw.item(key, [lay.det_x + 8.0, cur_y], 14.0);
-            }
-            let cnt_str = if creative {
-                format!("∞/{need}")
+            let ammo_name = find_ammo_recipe(&gun.ammo_item)
+                .map(|(_, r)| r.name)
+                .unwrap_or_else(|| {
+                    gun.ammo_item
+                        .strip_prefix("elitex:")
+                        .unwrap_or(&gun.ammo_item)
+                });
+            let ammo_have: u32 = inv
+                .iter()
+                .filter(|(id, _)| id == &gun.ammo_item)
+                .map(|(_, c)| *c)
+                .sum();
+            let right_tag = if ammo_hov {
+                "Craftar >".to_owned()
             } else {
-                format!("{have}/{need}")
+                format!("({ammo_have})")
             };
-            let cnt_w = draw.text_width(&cnt_str);
-            let name_w = (lay.det_w - 36.0 - cnt_w).max(20.0);
-            let ing_name = truncate_to_width(draw, ing.label(), name_w);
-            draw.text(&ing_name, [lay.det_x + 25.0, cur_y + 3.0], 0xFFD8DEE9, true);
+            let rt_w = draw.text_width(&right_tag);
+            let ammo_max_w = (lay.ammo_rect[2] - 24.0 - rt_w - 6.0).max(24.0);
+            let ammo_lbl = truncate_to_width(draw, &format!("Mun.: {ammo_name}"), ammo_max_w);
             draw.text(
-                &cnt_str,
-                [lay.det_x + lay.det_w - cnt_w - 8.0, cur_y + 3.0],
-                if ok { 0xFF66BB6A } else { 0xFFEF5350 },
+                &ammo_lbl,
+                [lay.ammo_rect[0] + 20.0, lay.ammo_rect[1] + 5.0],
+                if ammo_hov { 0xFFFFE082 } else { 0xFFE5E9F0 },
                 true,
             );
-            cur_y += 16.0;
+            draw.text(
+                &right_tag,
+                [
+                    lay.ammo_rect[0] + lay.ammo_rect[2] - rt_w - 5.0,
+                    lay.ammo_rect[1] + 5.0,
+                ],
+                if ammo_hov {
+                    0xFFFFD166
+                } else if ammo_have > 0 {
+                    0xFF66BB6A
+                } else {
+                    0xFF9AA5B8
+                },
+                true,
+            );
+            cur_y = lay.ammo_rect[1] + lay.ammo_rect[3] + 4.0;
+        }
+
+        // Materials list (switches to 2 columns when > 4 materials so all 8 fit cleanly)
+        draw.text("Materiais:", [lay.det_x + 8.0, cur_y], 0xFFD99B26, true);
+        cur_y += 10.0;
+
+        let max_mat_y = lay.craft_rect[1] - 12.0;
+        let row_step = 15.0f32;
+        let two_cols = (recipe.materials.len() as f32) * row_step > (max_mat_y - cur_y + 1.0);
+        if two_cols {
+            let col_gap = 6.0;
+            let col_w = ((lay.det_w - 16.0 - col_gap) * 0.5).floor();
+            for (idx, &(ing, need)) in recipe.materials.iter().enumerate() {
+                let col = (idx % 2) as f32;
+                let row = (idx / 2) as f32;
+                let cell_x = lay.det_x + 8.0 + col * (col_w + col_gap);
+                let cell_y = cur_y + row * row_step;
+                if cell_y + 14.0 > max_mat_y {
+                    break;
+                }
+                let have = count_matching(&inv, ing);
+                let ok = creative || have >= need;
+                if let Some(key) = resolve_item_key(host, ing.icon_item()) {
+                    draw.item(key, [cell_x, cell_y], 14.0);
+                }
+                let cnt_str = if creative {
+                    format!("∞/{need}")
+                } else {
+                    format!("{have}/{need}")
+                };
+                let cnt_w = draw.text_width(&cnt_str);
+                let name_w = col_w - 18.0 - cnt_w;
+                if name_w >= 14.0 {
+                    let ing_name = truncate_to_width(draw, ing.label(), name_w);
+                    draw.text(&ing_name, [cell_x + 16.0, cell_y + 3.0], 0xFFD8DEE9, true);
+                }
+                draw.text(
+                    &cnt_str,
+                    [cell_x + col_w - cnt_w, cell_y + 3.0],
+                    if ok { 0xFF66BB6A } else { 0xFFEF5350 },
+                    true,
+                );
+            }
+        } else {
+            for &(ing, need) in recipe.materials {
+                if cur_y + 14.0 > max_mat_y {
+                    break;
+                }
+                let have = count_matching(&inv, ing);
+                let ok = creative || have >= need;
+                if let Some(key) = resolve_item_key(host, ing.icon_item()) {
+                    draw.item(key, [lay.det_x + 8.0, cur_y], 14.0);
+                }
+                let cnt_str = if creative {
+                    format!("∞/{need}")
+                } else {
+                    format!("{have}/{need}")
+                };
+                let cnt_w = draw.text_width(&cnt_str);
+                let name_w = (lay.det_w - 36.0 - cnt_w).max(20.0);
+                let ing_name = truncate_to_width(draw, ing.label(), name_w);
+                draw.text(&ing_name, [lay.det_x + 25.0, cur_y + 3.0], 0xFFD8DEE9, true);
+                draw.text(
+                    &cnt_str,
+                    [lay.det_x + lay.det_w - cnt_w - 8.0, cur_y + 3.0],
+                    if ok { 0xFF66BB6A } else { 0xFFEF5350 },
+                    true,
+                );
+                cur_y += row_step;
+            }
         }
 
         // Feedback line right above the craft button
@@ -736,6 +1018,25 @@ pub fn screen_mouse_pressed(
         }
     }
 
+    // Clickable ammo indicator on weapon recipes -> jumps straight to that ammo's recipe!
+    if hit_rect(m, lay.ammo_rect) {
+        let sel_idx = sel_idx.min(list.len().saturating_sub(1));
+        if let Some(&(_, recipe)) = list.get(sel_idx) {
+            if let Some(gun) = catalog().get(recipe.item_id) {
+                if let Some((ammo_idx_in_cat, _)) = find_ammo_recipe(&gun.ammo_item) {
+                    let mut st = gui_state();
+                    st.category = Category::Ammo;
+                    st.selected_in_cat = ammo_idx_in_cat;
+                    st.scroll = ammo_idx_in_cat.saturating_sub(lay.visible_rows / 2);
+                    st.feedback = None;
+                    host.play_local_sound(&SoundPlay::ui("minecraft:ui.button.click"), 0);
+                    event.cancelled = true;
+                    return Flow::Cancel;
+                }
+            }
+        }
+    }
+
     // Craft button
     if hit_rect(m, lay.craft_rect) {
         let sel_idx = sel_idx.min(list.len().saturating_sub(1));
@@ -823,9 +1124,9 @@ pub fn craft_on_server(host: &mut dyn ServerHost, player: PlayerRef, recipe_idx:
         crate::elog!("craft_on_server: unknown item key {}", recipe.item_id);
         return;
     };
-    let Some(mut out_stack) = ItemStack::new(out_key, recipe.count) else {
+    if recipe.count == 0 {
         return;
-    };
+    }
 
     let creative = player.is_creative(host) == Some(true);
     if !creative {
@@ -870,15 +1171,25 @@ pub fn craft_on_server(host: &mut dyn ServerHost, player: PlayerRef, recipe_idx:
         }
     }
 
-    // If crafting a firearm, initialize its default fire mode & NBT cleanly.
-    if let Some(gun) = catalog().get(recipe.item_id) {
-        let gs = GunStack::empty(&gun.data);
-        stack_nbt::write(&mut out_stack, gun, &gs);
-    }
-
-    if let Err(e) = player.give_stack(host, out_stack) {
-        crate::elog!("craft_on_server: could not give {}: {e:?}", recipe.item_id);
-        return;
+    // Split output into legal stack sizes (<= 64, or 1 for firearms) so recipes like 78x ammo
+    // never exceed item registry max_stack_size.
+    let gun_entry = catalog().get(recipe.item_id);
+    let max_per_stack = if gun_entry.is_some() { 1 } else { 64 };
+    let mut rem_out = recipe.count;
+    while rem_out > 0 {
+        let chunk = rem_out.min(max_per_stack);
+        rem_out -= chunk;
+        let Some(mut out_stack) = ItemStack::new(out_key, chunk) else {
+            break;
+        };
+        if let Some(gun) = gun_entry {
+            let gs = GunStack::empty(&gun.data);
+            stack_nbt::write(&mut out_stack, gun, &gs);
+        }
+        if let Err(e) = player.give_stack(host, out_stack) {
+            crate::elog!("craft_on_server: could not give {}: {e:?}", recipe.item_id);
+            return;
+        }
     }
 
     if let (Some(level), Some(at)) = (player.level(host), player.entity().eye_position(host)) {

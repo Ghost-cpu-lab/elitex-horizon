@@ -254,6 +254,7 @@ def main():
     lang_en = {
         "itemGroup.elitex.elitex": "Elite X Quality Guns",
         "block.elitex.elitebench": "Elite X Gun Smith Table",
+        "block.elitex.elitebench_part": "Elite X Gun Smith Table",
         "item.elitex.elitebench": "Elite X Gun Smith Table",
         "death.attack.elitex.bullet": "%1$s was shot by %2$s",
         "death.attack.elitex.bullet.item": "%1$s was shot by %2$s using %3$s",
@@ -266,6 +267,7 @@ def main():
     lang_pt = {
         "itemGroup.elitex.elitex": "Elite X Quality Guns",
         "block.elitex.elitebench": "Bancada de Armas Elite X",
+        "block.elitex.elitebench_part": "Bancada de Armas Elite X",
         "item.elitex.elitebench": "Bancada de Armas Elite X",
         "death.attack.elitex.bullet": "%1$s foi baleado por %2$s",
         "death.attack.elitex.bullet.item": "%1$s foi baleado por %2$s usando %3$s",
@@ -370,12 +372,8 @@ def main():
         slot_rel = disp.get("slot", disp.get("hud", "")).split(":")[-1]
         write_item_2d_assets(gid, SRC / "assets/elitex/textures" / f"{slot_rel}.png")
 
-        rpath = SRC / "data/elitex/recipes/gun" / f"{gp.stem}.json"
-        if rpath.exists():
-            write_json(
-                CONTENT / "data/elitex/recipe" / f"gun_{gid}.json",
-                convert_recipe(load_json5(rpath), f"elitex:{gid}", 1),
-            )
+        # Weapons are crafted exclusively at the Elite X Gun Smith Table (`elitex:elitebench`),
+        # never on the vanilla crafting table.
 
         index_guns.append(f"elitex:{gid}")
         creative_items.append(f"elitex:{gid}")
@@ -402,12 +400,7 @@ def main():
         )
         write_item_2d_assets(aid, SRC / "assets/elitex/textures/ammo/slot" / f"{ap.stem}.png")
 
-        rpath = SRC / "data/elitex/recipes/ammo" / f"{ap.stem}.json"
-        if rpath.exists():
-            write_json(
-                CONTENT / "data/elitex/recipe" / f"ammo_{aid}.json",
-                convert_recipe(load_json5(rpath), f"elitex:{aid}", 16),
-            )
+        # Ammo is crafted exclusively at the Elite X Gun Smith Table (`elitex:elitebench`).
         index_ammo.append(f"elitex:{aid}")
         creative_items.append(f"elitex:{aid}")
 
@@ -431,15 +424,7 @@ def main():
         elif aid == "308":
             icon_src = SRC / "assets/elitex/textures/ammo/slot/dmr_rifles_ammo.png"
         write_item_2d_assets(aid, icon_src)
-        write_json(
-            CONTENT / "data/elitex/recipe" / f"ammo_{aid}.json",
-            {
-                "type": "minecraft:crafting_shapeless",
-                "category": "equipment",
-                "ingredients": ["minecraft:copper_ingot", "minecraft:gunpowder", "minecraft:iron_nugget"],
-                "result": {"id": f"elitex:{aid}", "count": 16},
-            },
-        )
+        # Remapped TaCZ ammo is crafted exclusively at the Elite X Gun Smith Table (`elitex:elitebench`).
         index_ammo.append(f"elitex:{aid}")
         creative_items.append(f"elitex:{aid}")
 
@@ -473,12 +458,7 @@ def main():
             {"template": ATTACHMENT_TEMPLATE, "max_stack_size": 1, "rarity": "uncommon"},
         )
         write_item_2d_assets(att_id, icon_src)
-        rpath = SRC / "data/elitex/recipes/attachments" / f"{ap.stem}.json"
-        if rpath.exists():
-            write_json(
-                CONTENT / "data/elitex/recipe" / f"att_{att_id}.json",
-                convert_recipe(load_json5(rpath), f"elitex:{att_id}", 1),
-            )
+        # Attachments are crafted exclusively at the Elite X Gun Smith Table (`elitex:elitebench`).
         index_attachments.append(f"elitex:{att_id}")
         creative_items.append(f"elitex:{att_id}")
 
@@ -498,22 +478,68 @@ def main():
         index_attachments.append(f"elitex:{att_id}")
         creative_items.append(f"elitex:{att_id}")
 
-    # 6. Gun Smith Table block (`elitex:elitebench`)
+    # 6. Gun Smith Table block (`elitex:elitebench` + companion `elitex:elitebench_part`)
     remap["tacz:workbench_b"] = "elitex:elitebench"
+    full_box = {"default": [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]]}
     write_json(
         CONTENT / "data/elitex/horizon/block/elitebench.json",
-        {"template": WORKBENCH_TEMPLATE, "properties": {"hardness": 2.5}, "item": True},
+        {
+            "template": WORKBENCH_TEMPLATE,
+            "properties": {
+                "hardness": 2.5,
+                "occludes": False,
+                "render_shape": "ENTITYBLOCK_ANIMATED",
+                "push_reaction": "IMMOVEABLE",
+                "sounds": "minecraft:iron_block",
+            },
+            "shapes": full_box,
+            "collision_shapes": full_box,
+            "item": True,
+        },
     )
     write_json(
-        CONTENT / "assets/elitex/blockstates/elitebench.json",
+        CONTENT / "data/elitex/horizon/block/elitebench_part.json",
         {
-            "variants": {
-                "facing=north": {"model": "elitex:block/elitebench"},
-                "facing=south": {"model": "elitex:block/elitebench"},
-                "facing=east": {"model": "elitex:block/elitebench"},
-                "facing=west": {"model": "elitex:block/elitebench"},
-            }
+            "template": WORKBENCH_TEMPLATE,
+            "properties": {
+                "hardness": 2.5,
+                "occludes": False,
+                "render_shape": "INVISIBLE",
+                "push_reaction": "IMMOVEABLE",
+                "sounds": "minecraft:iron_block",
+            },
+            "shapes": full_box,
+            "collision_shapes": full_box,
+            "item": False,
+            "pick_item": "elitex:elitebench",
         },
+    )
+    bench_blockstate = {
+        "variants": {
+            "facing=north": {"model": "elitex:block/elitebench"},
+            "facing=south": {"model": "elitex:block/elitebench"},
+            "facing=east": {"model": "elitex:block/elitebench"},
+            "facing=west": {"model": "elitex:block/elitebench"},
+        }
+    }
+    write_json(CONTENT / "assets/elitex/blockstates/elitebench.json", bench_blockstate)
+    write_json(CONTENT / "assets/elitex/blockstates/elitebench_part.json", bench_blockstate)
+    bench_loot = {
+        "type": "minecraft:block",
+        "pools": [
+            {
+                "condition": {"type": "minecraft:survives_explosion"},
+                "entries": [{"type": "minecraft:item", "name": "elitex:elitebench"}],
+                "rolls": 1,
+            }
+        ],
+        "random_sequence": "elitex:blocks/elitebench",
+    }
+    write_json(CONTENT / "data/elitex/loot_table/blocks/elitebench.json", bench_loot)
+    write_json(CONTENT / "data/elitex/loot_table/blocks/elitebench_part.json", bench_loot)
+    write_json(
+        CONTENT / "data/minecraft/tags/block/mineable/pickaxe.json",
+        {"replace": False, "values": ["elitex:elitebench", "elitex:elitebench_part"]},
     )
     # Empty block model: the real 3D Bedrock poly_mesh is rendered by elitex_core's BlockEntityPart!
     write_json(

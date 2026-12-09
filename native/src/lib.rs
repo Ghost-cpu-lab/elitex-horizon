@@ -2,11 +2,13 @@
 
 use mod_api::{
     self, ArmPose, CalculatePlayerTurnEvent, ClientHost, ClientResourcesReloadedEvent,
-    ClientTickPostEvent, ComputeFovEvent, Flow, GetArmPoseEvent, GuiLayerPreEvent,
-    GuiRenderPostEvent, Hooks, HostSide, InteractionKey, InteractionKeyMappingTriggeredEvent,
+    ClientTickPostEvent, ComputeFovEvent, EntityPlaceEvent, Flow, GetArmPoseEvent,
+    GuiLayerPreEvent, GuiRenderPostEvent, Hand, Hooks, HostSide, InteractionKey,
+    InteractionKeyMappingTriggeredEvent, PlayerDestroyedBlockEvent, PlayerLoggedInEvent,
     PlayerLoggedOutEvent, Registrar, RegistrationContext, RenderFramePreEvent, RenderHandEvent,
-    RightClickBlockEvent, ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent,
-    ScreenRenderPostEvent, ServerHost, ServerTickEvent, SubmitCustomGeometryEvent,
+    RenderPlayerPostEvent, RenderWornEquipmentEvent, RightClickBlockEvent,
+    ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
+    ServerHost, ServerTickEvent, SubmitCustomGeometryEvent,
 };
 
 mod hooks;
@@ -35,8 +37,27 @@ impl Hooks for Mod {
         hooks::server::tick(host);
     }
 
+    fn player_logged_in(&self, host: &mut dyn ServerHost, event: &mut PlayerLoggedInEvent<'_>) {
+        // Ensure the Elite X Gun Smith Table recipe always appears in the Crafting Table Recipe Book.
+        if let Some(player) = host.player(event.player) {
+            let _ = player.award_recipes(host, &["elitex:elitebench"]);
+        }
+    }
+
     fn player_logged_out(&self, _host: &mut dyn ServerHost, event: &mut PlayerLoggedOutEvent<'_>) {
         hooks::server::logged_out(event.player);
+    }
+
+    fn entity_place(&self, host: &mut dyn ServerHost, event: &mut EntityPlaceEvent) -> Flow {
+        hooks::bench::entity_place(host, event)
+    }
+
+    fn player_destroyed_block(
+        &self,
+        host: &mut dyn ServerHost,
+        event: &mut PlayerDestroyedBlockEvent,
+    ) {
+        hooks::bench::player_destroyed_block(host, event);
     }
 
     fn client_tick_post(&self, host: &mut dyn ClientHost, _event: &mut ClientTickPostEvent) {
@@ -107,10 +128,29 @@ impl Hooks for Mod {
         event: &mut GetArmPoseEvent<'_>,
     ) -> Option<ArmPose> {
         let id = event.stack.item().id(host);
-        if hooks::catalog::catalog().get(&id).is_some() {
+        let gun = hooks::catalog::catalog().get(&id);
+        hooks::render::record_arm_pose(
+            event.entity_id,
+            event.hand,
+            gun,
+            event.humanoid.main_arm_left,
+        );
+        if gun.is_some() && event.hand == Hand::Main {
             return Some(ArmPose::CrossbowHold);
         }
         None
+    }
+
+    fn render_worn_equipment(
+        &self,
+        host: &dyn ClientHost,
+        event: &mut RenderWornEquipmentEvent<'_>,
+    ) {
+        hooks::render::render_worn_equipment(host, event);
+    }
+
+    fn render_player_post(&self, host: &dyn ClientHost, event: &mut RenderPlayerPostEvent<'_>) {
+        hooks::render::render_player_post(host, event);
     }
 
     /// With a gun in hand the attack and use keys are the trigger and the sights, not a punch or a use.
