@@ -4,7 +4,7 @@
 
 Complete Rust port of **Elite X Quality Guns** for **[Horizon](https://playhorizon.dev)** (Minecraft 26.3 in Rust) — packaged in a **single all-in-one `.hmod` file (~30 MiB)** containing the native Rust engine and all game assets together.
 
-📦 **Direct download:** **[Latest Release (v0.3.2)](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
+📦 **Direct download:** **[Latest Release (v0.3.3)](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
 
 ## Easy Installation via Horizon Launcher (no terminal required)
 
@@ -53,6 +53,7 @@ Or using the included helper script:
 ```
 
 ## Credits & License
-- **Rust code (engine, 3D renderer, animations, VFX, Gun Smith Table, and tooling):** MIT — by **Wess2**.
-- **Original mod & assets (*Elite X Quality Guns*):** **Argos Williams / ElitexUltraStudios** ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns)), licensed under *All Rights Reserved / Creative Commons Attribution*.
-  > **Notice:** Per the [Horizon Mods Policy](https://github.com/horizon-rust/horizon-mods/blob/main/MOD-POLICY.md), distributing original third-party mod assets in the official Horizon store requires written permission from the original author. All native Rust code in this repository is 100% original under the MIT license.
+- **Rust code (engine, 3D renderer, animations, VFX, Gun Smith Table, and tooling):** `MIT` — by **Wess2**.
+- **Original mod & bundled assets (*Elite X Quality Guns*):** **All Rights Reserved** — owned by **Ozquerin Group / Argos Williams** ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns) | [Modrinth](https://modrinth.com/mod/elite-x-quality-guns) | [GitHub](https://github.com/Argoswilliams57/Elite-X-Quality-Guns)).
+  - **Used with permission from Ozquerin Group from curseforge and modrinth.**
+  - **Written permission grant:** https://github.com/Argoswilliams57/Elite-X-Quality-Guns/issues/1#issuecomment-7597109059

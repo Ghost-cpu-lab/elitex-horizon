@@ -22,11 +22,27 @@ SOFTWARE.
 
 ---
 
-THIRD-PARTY ASSETS NOTICE:
-The game assets packaged in `dist/elitex-6.1.0.hmod` (models, textures, animations,
-sounds, and weapon balance data) belong to **Argos Williams (ElitexUltraStudios)**,
-original author of *Elite X Quality Guns* for Minecraft / TaCZ
-(https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns),
-licensed under "All Rights Reserved, Creative Commons Attribution".
-Do NOT redistribute the original jar assets publicly without written permission
-from the original author.
+THIRD-PARTY ASSETS NOTICE & WRITTEN PERMISSION:
+
+The game assets bundled in `elitex-*.hmod` (including `elitex-0.3.3.hmod` —
+models, textures, animations, sounds, and weapon balance data under `assets/`
+and `data/`) belong to **Ozquerin Group** / **Argos Williams**, original
+creator of *Elite X Quality Guns* for Minecraft / TaCZ
+(CurseForge: https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns |
+Modrinth: https://modrinth.com/mod/elite-x-quality-guns |
+GitHub: https://github.com/Argoswilliams57/Elite-X-Quality-Guns),
+and remain **All Rights Reserved**.
+
+Used with permission from Ozquerin Group from curseforge and modrinth.
+
+Written permission for this non-commercial Horizon (Rust) port — allowing
+redistribution of the bundled assets via this GitHub repository
+(`https://github.com/Ghost-cpu-lab/elitex-horizon`) and the official Horizon
+mod registry (`https://github.com/horizon-rust/horizon-mods`), including
+source/package inspection by Horizon reviewers — was granted by the owner
+(`@Argoswilliams57` / Ozquerin Group) on 2026-12-10:
+https://github.com/Argoswilliams57/Elite-X-Quality-Guns/issues/1#issuecomment-7597109059
+
+Further redistribution outside this Horizon port, commercial use without a
+separate agreement with Ozquerin Group, or AI training on these assets is not
+permitted.

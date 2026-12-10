@@ -22,13 +22,15 @@ Built and tested against **Horizon Nightly 2026-12-06** (`11cd4438f756aa5ed1fb90
 - Zero `unsafe` code, zero external crate dependencies, no network/process/runtime filesystem access
 
 ### Credits & Licence
-- **Rust engine, 3D renderer, animations, VFX, and Gun Smith Table:** MIT — by **Wess2**
-- **Original mod and assets (*Elite X Quality Guns*):** **Argos Williams (ElitexUltraStudios)** ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns))
+- **Rust engine, 3D renderer, animations, VFX, and Gun Smith Table (`native/`, `tools/`):** `MIT` — by **Wess2**
+- **Bundled original mod assets (*Elite X Quality Guns* — `assets/`, `data/`):** **All Rights Reserved** (`LicenseRef-All-Rights-Reserved`), owned by **Ozquerin Group / Argos Williams** ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns) | [Modrinth](https://modrinth.com/mod/elite-x-quality-guns) | [GitHub](https://github.com/Argoswilliams57/Elite-X-Quality-Guns))
+- **Used with permission from Ozquerin Group from curseforge and modrinth.**
+- **Written permission grant:** https://github.com/Argoswilliams57/Elite-X-Quality-Guns/issues/1#issuecomment-7597109059
 """
-authors = ["Wess2", "Argos Williams"]
+authors = ["Wess2", "Argos Williams", "Ozquerin Group"]
 owners = ["Ghost-cpu-lab"]
 owner_ids = [225311113]
-license = "MIT"
+license = "MIT AND LicenseRef-All-Rights-Reserved"
 source = "https://github.com/Ghost-cpu-lab/elitex-horizon"
 icon = "icons/elitex.png"
 categories = ["equipment", "game-mechanics"]
@@ -36,9 +38,9 @@ tags = ["guns", "weapons", "firearms", "3d", "vfx"]
 screenshots = ["screenshots/elitex/1.jpg", "screenshots/elitex/2.jpg", "screenshots/elitex/3.jpg"]
 
 [[versions]]
-version = "0.3.2"
+version = "0.3.3"
 published = "2026-12-10"
 game = "26.3"
-file = "elitex-0.3.2.hmod"
-sha256 = "460adcad5ca440f3fd3dab15acf38acc6f770448588a6c4a64391085c420152d"
-changelog = "Smooth continuous sub-stepped spring dynamics for high-FPS ADS and jump sway (eliminating 20 Hz staircase stutter at 60/120/144/240+ FPS); rebalanced kinetic bullet damage (1.5x multiplier with accurate per-pellet shotgun division and synced Gun Smith Table DPS/damage readout); added `bypasses_cooldown` damage type tag and safe fallback so rapid full-auto and multi-pellet rounds never drop hits; stripped bottom-right TaCZ branding swoosh from 64x64 item icons for clean transparent inventory icons."
+file = "elitex-0.3.3.hmod"
+sha256 = "c28ff27e389e6e1d381504d0e8964d3c33d9e6a78119d80e4796e0fbf32a8123"
+changelog = "Record Ozquerin Group / Argos Williams written permission grant and required attribution in LICENSE, horizon-mod.toml, and README; add Argos Williams and Ozquerin Group to manifest authors; includes all v0.3.2 improvements (smooth continuous high-FPS ADS/jump spring dynamics, rebalanced 1.5x kinetic ballistics with per-pellet shotgun scaling, full-auto/multi-pellet cooldown bypass tag, and cleaned transparent 64x64 item icons)."
