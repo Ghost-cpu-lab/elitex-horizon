@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Instala o pacote único (elitex-0.3.3.hmod) em uma instância do Horizon Launcher.
+# Instala o pacote único (elitex-0.3.4.hmod) em uma instância do Horizon Launcher.
 # Uso: ./install.sh <nome-da-instancia> [versao-horizon]
 set -euo pipefail
 
@@ -9,7 +9,7 @@ HORIZON_VERSION="${2:-}"
 if [ -z "$INSTANCE" ]; then
   echo "Uso: $0 <nome-da-instancia-horizon> [versao-horizon]"
   echo "Exemplo: $0 elite-x-dev"
-  echo "Exemplo com versão específica: $0 elite-x-dev nightly-2026-12-06-11cd443"
+  echo "Exemplo com versão específica: $0 elite-x-dev nightly-2026-11-22-f1bb66f"
   exit 1
 fi
 
@@ -28,13 +28,13 @@ fi
 
 NATIVE_DIR="${INST_DIR}/horizon-native-mods"
 MODS_TXT="${INST_DIR}/horizon-mods.txt"
-RELEASE_URL="https://github.com/Ghost-cpu-lab/elitex-horizon/releases/download/v0.3.3/elitex-0.3.3.hmod"
+RELEASE_URL="https://github.com/Ghost-cpu-lab/elitex-horizon/releases/download/v0.3.4/elitex-0.3.4.hmod"
 HMOD_FILE=""
 
 for candidate in \
-  "$ROOT/dist/elitex-0.3.3.hmod" \
-  "$ROOT/elitex-0.3.3.hmod" \
-  "${HOME}/Downloads/elitex-0.3.3.hmod"
+  "$ROOT/dist/elitex-0.3.4.hmod" \
+  "$ROOT/elitex-0.3.4.hmod" \
+  "${HOME}/Downloads/elitex-0.3.4.hmod"
 do
   if [ -f "$candidate" ]; then
     HMOD_FILE="$candidate"
@@ -45,12 +45,12 @@ done
 mkdir -p "$NATIVE_DIR"
 
 if [ -z "$HMOD_FILE" ]; then
-  echo "[DOWNLOAD] Baixando elitex-0.3.3.hmod da Release v0.3.3..."
+  echo "[DOWNLOAD] Baixando elitex-0.3.4.hmod da Release v0.3.4..."
   mkdir -p "$ROOT/dist"
-  HMOD_FILE="$ROOT/dist/elitex-0.3.3.hmod"
+  HMOD_FILE="$ROOT/dist/elitex-0.3.4.hmod"
   if ! curl -fL --progress-bar "$RELEASE_URL" -o "$HMOD_FILE"; then
     rm -f "$HMOD_FILE"
-    echo "[ERRO] Falha ao baixar elitex-0.3.3.hmod."
+    echo "[ERRO] Falha ao baixar elitex-0.3.4.hmod."
     echo "Você também pode instalar direto pelo Horizon Launcher: Mods -> Add from GitHub -> https://github.com/Ghost-cpu-lab/elitex-horizon"
     exit 1
   fi
@@ -78,8 +78,8 @@ echo "[BUILD] Compilando e instalando elitex na instância '${INSTANCE}'..."
 if ! horizon-launcher "${BUILD_ARGS[@]}"; then
   echo ""
   echo "[DICA] Se o erro mencionar 'mod tools ... aren't ready yet' (versão -mirror), rode especificando a versão oficial:"
-  echo "  $0 ${INSTANCE} nightly-2026-12-06-11cd443"
+  echo "  $0 ${INSTANCE} nightly-2026-11-22-f1bb66f"
   exit 1
 fi
 
-echo "[OK] Elite X Quality Guns v0.3.3 instalado e pronto na instância '${INSTANCE}'!"
+echo "[OK] Elite X Quality Guns v0.3.4 instalado e pronto na instância '${INSTANCE}'!"

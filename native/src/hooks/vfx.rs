@@ -174,7 +174,11 @@ pub fn spawn_server_shot_vfx(
             style,
             hit_kind,
         };
-        let _ = ch.shot_vfx.send_in_level(host, level, &pkt);
+        if let Some(players) = level.online_players(host) {
+            for p in players {
+                let _ = ch.shot_vfx.send(host, p, &pkt);
+            }
+        }
     }
 
     let Some(keys) = KEYS.get() else { return };
@@ -199,15 +203,10 @@ pub fn spawn_server_shot_vfx(
             let f = (i as f64) / (steps as f64 + 0.5);
             pts.push([from[0] + dx * f, from[1] + dy * f, from[2] + dz * f]);
         }
-        level.send_particles_at(
-            host,
-            &ParticleOptions::simple(pkey),
-            None,
-            &pts,
-            [0.08, 0.08, 0.08],
-            speed,
-            2,
-        );
+        let opts = ParticleOptions::simple(pkey);
+        for pt in pts {
+            level.send_particles(host, &opts, None, pt, [0.08, 0.08, 0.08], speed, 2);
+        }
     }
 
     // 2. Impact VFX at `to`.
@@ -308,7 +307,11 @@ pub fn spawn_chain_lightning_vfx(
             style: style_to_u8(gun.vfx),
             hit_kind: HIT_ENTITY,
         };
-        let _ = ch.shot_vfx.send_in_level(host, level, &pkt);
+        if let Some(players) = level.online_players(host) {
+            for p in players {
+                let _ = ch.shot_vfx.send(host, p, &pkt);
+            }
+        }
     }
     if let Some(keys) = KEYS.get() {
         level.send_particles(host, &ParticleOptions::simple(keys.electric_spark), None, to, [0.35, 0.35, 0.35], 0.22, 14);

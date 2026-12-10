@@ -6,7 +6,7 @@ use mod_api::{
     GuiLayerPreEvent, GuiRenderPostEvent, Hand, Hooks, HostSide, InteractionKey,
     InteractionKeyMappingTriggeredEvent, PlayerDestroyedBlockEvent, PlayerLoggedInEvent,
     PlayerLoggedOutEvent, Registrar, RegistrationContext, RenderFramePreEvent, RenderHandEvent,
-    RenderPlayerPostEvent, RenderWornEquipmentEvent, RightClickBlockEvent,
+    RenderPlayerPostEvent, RightClickBlockEvent,
     ScreenMouseButtonPressedPreEvent, ScreenMouseScrolledPreEvent, ScreenRenderPostEvent,
     ServerHost, ServerTickEvent, SubmitCustomGeometryEvent,
 };
@@ -139,14 +139,6 @@ impl Hooks for Mod {
             return Some(ArmPose::CrossbowHold);
         }
         None
-    }
-
-    fn render_worn_equipment(
-        &self,
-        host: &dyn ClientHost,
-        event: &mut RenderWornEquipmentEvent<'_>,
-    ) {
-        hooks::render::render_worn_equipment(host, event);
     }
 
     fn render_player_post(&self, host: &dyn ClientHost, event: &mut RenderPlayerPostEvent<'_>) {

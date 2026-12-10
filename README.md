@@ -4,7 +4,7 @@
 
 Complete Rust port of **Elite X Quality Guns** for **[Horizon](https://playhorizon.dev)** (Minecraft 26.3 in Rust) — packaged in a **single all-in-one `.hmod` file (~30 MiB)** containing the native Rust engine and all game assets together.
 
-📦 **Direct download:** **[Latest Release (v0.3.3)](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
+📦 **Direct download:** **[Latest Release (v0.3.4)](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
 
 ## Easy Installation via Horizon Launcher (no terminal required)
 
@@ -22,7 +22,7 @@ Complete Rust port of **Elite X Quality Guns** for **[Horizon](https://playhoriz
    ```
 4. Accept the native mod prompt, then click **Install** → **Build** → **Play**!
 
-> **Tip:** If the launcher says *"mod tools aren't ready yet"* because your instance is on an older `-mirror` build, switch the instance version to **`nightly-2026-12-06-11cd443`** and click **Build** again.
+> **Tip:** If the launcher says *"mod tools aren't ready yet"* because your instance is on an older `-mirror` build, switch the instance version to **`nightly-2026-11-22-f1bb66f`** and click **Build** again.
 
 ## What's Included
 - **47 3D firearms** with Bedrock `.geo.json` models, clean transparent inventory icons, UV textures, aligned first-person player arms, full 3D third-person rendering, and fullbright `*_illuminated` parts
@@ -44,7 +44,7 @@ Complete Rust port of **Elite X Quality Guns** for **[Horizon](https://playhoriz
 To install from a terminal into a specific Horizon instance:
 ```bash
 horizon-launcher mods add-github https://github.com/Ghost-cpu-lab/elitex-horizon --instance MY_INSTANCE --trust-native-code
-horizon-launcher native-build --instance MY_INSTANCE --version nightly-2026-12-06-11cd443 --trust-native-code
+horizon-launcher native-build --instance MY_INSTANCE --version nightly-2026-11-22-f1bb66f --trust-native-code
 ```
 
 Or using the included helper script:

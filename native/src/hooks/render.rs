@@ -15,10 +15,9 @@ use elitex_engine::mat::{
     Mat4,
 };
 use mod_api::{
-    BlockEntityDrawContext, ClientHost, CubeDeformation, CubeListBuilder, EquipmentRenderPart,
-    EquipmentRenderSlot, Flow, Hand, HumanoidPart, Identifier, LayerDefinition, LivingRef,
-    MeshDefinition, ModelPart, ModelPolygon, ModelVertex, PackType, PartPose, RenderHandEvent,
-    RenderPlayerPostEvent, RenderWornEquipmentEvent, SoundPlay,
+    BlockEntityDrawContext, ClientHost, CubeDeformation, CubeListBuilder, Flow, Hand,
+    HumanoidPart, Identifier, LayerDefinition, LivingRef, MeshDefinition, ModelPart, ModelPolygon,
+    ModelVertex, PackType, PartPose, RenderHandEvent, RenderPlayerPostEvent, SoundPlay,
 };
 
 use super::catalog::{catalog, sound_event, Gun, ShellConfig};
@@ -167,32 +166,6 @@ fn local_mainhand_gun(host: &dyn ClientHost) -> Option<&'static Gun> {
     catalog().get(&stack.item().id(host))
 }
 
-/// Hides the flat vanilla 2D item in a player's main hand whenever they hold an Elite X gun,
-/// so `render_player_post` can draw the full 3D Bedrock firearm model cleanly in its place.
-pub fn render_worn_equipment(
-    host: &dyn ClientHost,
-    event: &mut RenderWornEquipmentEvent<'_>,
-) {
-    if event.entity.kind != "minecraft:player" {
-        return;
-    }
-    let holds_gun = {
-        let st = render_state();
-        if st.local_entity_id == Some(event.entity.id) {
-            local_mainhand_gun(host).is_some()
-        } else {
-            st.held_by_entity
-                .get(&event.entity.id)
-                .is_some_and(|r| r.seen_at.elapsed() <= HELD_RECORD_TTL)
-        }
-    };
-    if holds_gun {
-        event
-            .equipment
-            .hide(EquipmentRenderSlot::MainHand, EquipmentRenderPart::Base);
-    }
-}
-
 /// Renders the full 3D Bedrock firearm model (plus fullbright `*_illuminated` parts and muzzle
 /// flash) attached to the player's posed arm in third person (local F5 front/back & multiplayer).
 pub fn render_player_post(host: &dyn ClientHost, event: &mut RenderPlayerPostEvent<'_>) {
@@ -250,11 +223,7 @@ pub fn render_player_post(host: &dyn ClientHost, event: &mut RenderPlayerPostEve
         return;
     }
 
-    let slim = if event.who.local {
-        host.local_player_arm_skin().is_some_and(|(_, s)| s)
-    } else {
-        false
-    };
+    let slim = false;
 
     let draw: &mut dyn BlockEntityDrawContext = &mut *event.draw;
     let base_light = draw.light();
@@ -705,13 +674,18 @@ pub fn render_hand(
 
     // 5. Render player's first-person arms attached to `lefthand_pos` and `righthand_pos`
     //    using the FULL bone path (translation + rotation + scale!).
-    if let Some((skin_sprite, slim)) = host.local_player_arm_skin() {
-        let arms = player_arms(slim);
+    {
+        let arms = player_arms(false);
+        let draw_arm = |draw: &mut dyn BlockEntityDrawContext, part: &ModelPart| {
+            if !draw.model_part(part, "minecraft:entity/player/wide/steve", 0xFFFFFF) {
+                draw.model_part(part, "entity/player/wide/steve", 0xFFFFFF);
+            }
+        };
         if let Some(path) = &assets.left_hand_path {
             draw.push();
             if apply_bone_path(draw, &assets.geo, &pose, path) {
                 draw.rotate_about([0.0, 0.0, 1.0], 180.0, [0.0; 3]);
-                draw.model_part(&arms.left, skin_sprite, 0xFFFFFF);
+                draw_arm(draw, &arms.left);
             }
             draw.pop();
         }
@@ -719,7 +693,7 @@ pub fn render_hand(
             draw.push();
             if apply_bone_path(draw, &assets.geo, &pose, path) {
                 draw.rotate_about([0.0, 0.0, 1.0], 180.0, [0.0; 3]);
-                draw.model_part(&arms.right, skin_sprite, 0xFFFFFF);
+                draw_arm(draw, &arms.right);
             }
             draw.pop();
         }
