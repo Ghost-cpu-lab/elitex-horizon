@@ -475,7 +475,7 @@ pub fn render_hand(
                 assets: Arc::clone(&assets),
                 machine,
                 pose,
-                aim_dyn: Dynamics::new(1.2, 1.2, 0.5, snap.aim),
+                aim_dyn: Dynamics::new(1.8, 1.05, 0.4, snap.aim),
                 jump_dyn: Dynamics::new(0.28, 1.0, 0.65, 0.0),
                 jump_progress: 0.0,
                 last_on_ground: snap.on_ground,

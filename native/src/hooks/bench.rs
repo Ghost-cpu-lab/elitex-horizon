@@ -753,7 +753,7 @@ pub fn screen_render_post(host: &dyn ClientHost, event: &mut ScreenRenderPostEve
         if let Some(gun) = catalog().get(recipe.item_id) {
             let stats_rect = [lay.det_x + 6.0, cur_y, lay.det_w - 12.0, 25.0];
             draw_box(draw, stats_rect, 0xFF181D28, 0xFF2D3545);
-            let dmg = gun.data.bullet.damage;
+            let dmg = gun.data.damage_at(10.0) * super::server::DAMAGE_MULTIPLIER;
             let rpm = gun.data.rpm;
             let mag = gun.data.ammo_amount;
             let modes: Vec<&str> = gun

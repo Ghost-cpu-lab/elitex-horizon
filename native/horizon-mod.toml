@@ -1,6 +1,6 @@
 id = "elitex"
 name = "Elite X Quality Guns"
-version = "0.3.1"
+version = "0.3.2"
 description = "Elite X Quality Guns for Horizon (Minecraft 26.3): 47 3D firearms, Bedrock animations, ADS sights, ballistics, 3D shell ejection, VFX, 571 sounds, and interactive 3D Gun Smith Table — all in one package."
 authors = ["Wess2"]
 # A native mod: Rust in src/, compiled by the launcher against the game build [native] pins.

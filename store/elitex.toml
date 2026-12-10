@@ -5,9 +5,9 @@ summary = "47 3D firearms, Bedrock animations, ADS sights, ballistics, 3D shell 
 description = """
 Complete Rust port of **Elite X Quality Guns** for Horizon (Minecraft 26.3), packaged as a single all-in-one native `.hmod` with code and content together:
 
-- **47 3D firearms** with Bedrock `.geo.json` models, UV textures, aligned player arms, and fullbright `*_illuminated` parts
-- **Kinetic ballistics** (muzzle velocity, gravity, drag, damage falloff, piercing, headshots, armor-piercing damage split)
-- **Bedrock animation state machine** (draw, shoot, tactical/empty/shell-by-shell reloads, bolt action, inspect, walk/run, fire selector, iron-sight ADS)
+- **47 3D firearms** with Bedrock `.geo.json` models, clean transparent inventory icons, UV textures, aligned player arms, full 3D third-person rendering, and fullbright `*_illuminated` parts
+- **Kinetic ballistics** (muzzle velocity, gravity, drag, damage falloff, piercing, headshots, armor-piercing damage split, and full-auto hit registration with cooldown bypass)
+- **Bedrock animation state machine** (draw, shoot, tactical/empty/shell-by-shell reloads, bolt action, inspect, walk/run, fire selector, smooth high-FPS iron-sight ADS)
 - **Visual effects:** 2-layer fullbright muzzle flash, 3D spinning shell casings, 3D glowing tracers, plasma rings, lightning arcs, and impact particles
 - **Interactive 3D Gun Smith Table (`elitex:elitebench`)** with 9 category tabs and 83 recipes
 - **571 synchronized `.ogg` sounds**
@@ -33,11 +33,12 @@ source = "https://github.com/Ghost-cpu-lab/elitex-horizon"
 icon = "icons/elitex.png"
 categories = ["equipment", "game-mechanics"]
 tags = ["guns", "weapons", "firearms", "3d", "vfx"]
+screenshots = ["screenshots/elitex/1.jpg", "screenshots/elitex/2.jpg", "screenshots/elitex/3.jpg"]
 
 [[versions]]
-version = "0.3.1"
-published = "2026-12-09"
+version = "0.3.2"
+published = "2026-12-10"
 game = "26.3"
-file = "elitex-0.3.1.hmod"
-sha256 = "9e4f177701eae7aae334f7aa5410f3132b6166660a115d9478fd4bd6c840578d"
-changelog = "Fix crafting progression, add full 3D third-person weapon rendering, and overhaul the 2-block Gun Smith Table: remove all 77 vanilla crafting-table recipes so only `elitex:elitebench` is crafted on the normal crafting table (and automatically unlocked in the Crafting Table Recipe Book); fix invisible ground block under the bench (`occludes: false`); make both blocks of the 2-block bench solid, interactable, and linked on place/break with proper drops; show each weapon's ammo right next to its craft in the Gun Smith Table (clickable to jump straight to crafting that ammo) + 2-column material grid + safe >64 stack splitting; render all 47 3D weapons (with fullbright parts, recoil kick, and muzzle flash) in third person."
+file = "elitex-0.3.2.hmod"
+sha256 = "460adcad5ca440f3fd3dab15acf38acc6f770448588a6c4a64391085c420152d"
+changelog = "Smooth continuous sub-stepped spring dynamics for high-FPS ADS and jump sway (eliminating 20 Hz staircase stutter at 60/120/144/240+ FPS); rebalanced kinetic bullet damage (1.5x multiplier with accurate per-pellet shotgun division and synced Gun Smith Table DPS/damage readout); added `bypasses_cooldown` damage type tag and safe fallback so rapid full-auto and multi-pellet rounds never drop hits; stripped bottom-right TaCZ branding swoosh from 64x64 item icons for clean transparent inventory icons."

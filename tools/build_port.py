@@ -233,6 +233,199 @@ def render_bench_icon(geo_path: Path, tex_path: Path, out_path: Path, size: int 
     hi.resize((size, size), Image.Resampling.LANCZOS).save(out_path)
 
 
+def clean_item_icon(src_path: Path, dst_path: Path):
+    """Copies an item icon PNG and strips the TaCZ bottom-right green/white branding swoosh."""
+    import math
+    from collections import deque
+    from PIL import Image
+
+    dst_path.parent.mkdir(parents=True, exist_ok=True)
+    im = Image.open(src_path).convert("RGBA")
+    w, h = im.size
+    if w != 64 or h != 64:
+        im.save(dst_path)
+        return
+
+    px = im.load()
+    cr, cg, cb, ca = px[63, 63]
+    if not (ca > 200 and cr > 180 and cg > 180 and cb > 180):
+        im.save(dst_path)
+        return
+
+    greens = []
+    for i in range(64):
+        for (x, y) in ((i, 63), (i, 62), (i, 60), (63, i), (62, i), (60, i)):
+            r, g, b, a = px[x, y]
+            if a > 230 and (g - max(r, b)) > 65 and g > 140:
+                greens.append((r, g, b))
+    if not greens:
+        im.save(dst_path)
+        return
+
+    gr = sorted(c[0] for c in greens)[len(greens) // 2]
+    gg = sorted(c[1] for c in greens)[len(greens) // 2]
+    gb = sorted(c[2] for c in greens)[len(greens) // 2]
+    green_col = (float(gr), float(gg), float(gb))
+    white_col = (float(cr), float(cg), float(cb))
+
+    def dist_to_seg(p):
+        ab = (white_col[0] - green_col[0], white_col[1] - green_col[1], white_col[2] - green_col[2])
+        ap = (p[0] - green_col[0], p[1] - green_col[1], p[2] - green_col[2])
+        denom = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2]
+        t = 0.0 if denom < 1e-6 else max(0.0, min(1.0, (ap[0] * ab[0] + ap[1] * ab[1] + ap[2] * ab[2]) / denom))
+        cx, cy, cz = green_col[0] + t * ab[0], green_col[1] + t * ab[1], green_col[2] + t * ab[2]
+        return math.sqrt((p[0] - cx) ** 2 + (p[1] - cy) ** 2 + (p[2] - cz) ** 2), t
+
+    def is_swoosh(x, y):
+        r, g, b, a = px[x, y]
+        if a == 0:
+            return False
+        d, t = dist_to_seg((float(r), float(g), float(b)))
+        if d < 32.0:
+            return (x + y) >= 80 if t > 0.65 else g > 145
+        if a < 210 and (g - max(r, b)) > 12 and g > r + 10:
+            return True
+        if a < 140 and g >= r and g >= b and r < 45 and b < 45:
+            return True
+        return False
+
+    visited = [[False] * 64 for _ in range(64)]
+    removed = [[False] * 64 for _ in range(64)]
+    q = deque()
+
+    for i in range(64):
+        for (x, y) in ((i, 63), (63, i), (i, 62), (62, i)):
+            if not visited[y][x] and is_swoosh(x, y):
+                visited[y][x] = True
+                q.append((x, y))
+
+    for y in range(64):
+        for x in range(64):
+            if visited[y][x] or (x + y) < 42:
+                continue
+            r, g, b, a = px[x, y]
+            if a > 170 and g > 145:
+                d, t = dist_to_seg((float(r), float(g), float(b)))
+                if d < 24.0 and t < 0.55 and (g - max(r, b)) > 60:
+                    visited[y][x] = True
+                    q.append((x, y))
+
+    while q:
+        x, y = q.popleft()
+        removed[y][x] = True
+        px[x, y] = (0, 0, 0, 0)
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nx, ny = x + dx, y + dy
+            if 0 <= nx < 64 and 0 <= ny < 64 and not visited[ny][nx] and is_swoosh(nx, ny):
+                visited[ny][nx] = True
+                q.append((nx, ny))
+
+    # Strip faint floating green glow mist
+    for y in range(64):
+        for x in range(64):
+            if removed[y][x]:
+                continue
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            if a < 75 and g >= r and g >= b and (g - min(r, b)) >= 2:
+                opaque_nb = sum(
+                    1
+                    for dy in (-1, 0, 1)
+                    for dx in (-1, 0, 1)
+                    if 0 <= x + dx < 64 and 0 <= y + dy < 64 and px[x + dx, y + dy][3] > 200
+                )
+                if opaque_nb == 0 or (g - max(r, b)) >= 8:
+                    px[x, y] = (0, 0, 0, 0)
+                    removed[y][x] = True
+
+    # Strip remaining 1-2px green/white fringe pixels adjacent to removed swoosh or edges
+    for _ in range(3):
+        changed = False
+        for y in range(64):
+            for x in range(64):
+                if removed[y][x]:
+                    continue
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                adj_bg = (x == 63 or y == 63) or any(
+                    0 <= x + dx < 64 and 0 <= y + dy < 64 and removed[y + dy][x + dx]
+                    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                )
+                if not adj_bg:
+                    continue
+                d, t = dist_to_seg((float(r), float(g), float(b)))
+                green_ex = g - max(r, b)
+                if a < 115 and (green_ex > 5 or (r < 35 and g < 65 and b < 35)):
+                    px[x, y] = (0, 0, 0, 0)
+                    removed[y][x] = True
+                    changed = True
+                elif d < 55.0 and ((green_ex > 28 and g > 130) or (t > 0.7 and (x + y) >= 86)):
+                    px[x, y] = (0, 0, 0, 0)
+                    removed[y][x] = True
+                    changed = True
+                elif (x == 63 or y == 63) and green_ex > 20 and g > 110:
+                    px[x, y] = (0, 0, 0, 0)
+                    removed[y][x] = True
+                    changed = True
+        if not changed:
+            break
+
+    # Decontaminate 1-2px anti-aliased gun silhouette edges against removed green/white corner
+    for _ in range(2):
+        updates = []
+        for y in range(64):
+            for x in range(64):
+                if removed[y][x]:
+                    continue
+                r, g, b, a = px[x, y]
+                if a == 0:
+                    continue
+                adj_rem = (x == 63 or y == 63) or any(
+                    0 <= x + dx < 64 and 0 <= y + dy < 64 and removed[y + dy][x + dx]
+                    for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1))
+                )
+                if not adj_rem:
+                    continue
+                green_ex = g - max(r, b)
+                if green_ex > 14 and g > 85:
+                    bg_ge = max(50.0, gg - max(gr, gb))
+                    w_bg = min(0.85, max(0.15, green_ex / bg_ge))
+                    w_fg = 1.0 - w_bg
+                    nr = int(max(0, min(255, (r - w_bg * gr) / w_fg)))
+                    ng = int(max(0, min(255, (g - w_bg * gg) / w_fg)))
+                    nb = int(max(0, min(255, (b - w_bg * gb) / w_fg)))
+                    na = int(max(0, min(255, a * w_fg)))
+                    updates.append((x, y, (nr, ng, nb, na), na < 25))
+                elif (x + y) >= 84 and r > 145 and g > 150 and b > 145:
+                    darks = []
+                    for dy in (-1, 0, 1):
+                        for dx in (-1, 0, 1):
+                            nx, ny = x + dx, y + dy
+                            if 0 <= nx < 64 and 0 <= ny < 64 and not removed[ny][nx]:
+                                nr0, ng0, nb0, na0 = px[nx, ny]
+                                if na0 > 200 and (nr0 + ng0 + nb0) < 380:
+                                    darks.append((nr0 + ng0 + nb0) / 3.0)
+                    if darks:
+                        avg_d = sum(darks) / len(darks)
+                        cur_l = (r + g + b) / 3.0
+                        if cur_l - avg_d > 40:
+                            w_bg = min(0.88, (cur_l - avg_d) / max(1.0, (cr + cg + cb) / 3.0 - avg_d))
+                            w_fg = 1.0 - w_bg
+                            nr = int(max(0, min(255, (r - w_bg * cr) / w_fg)))
+                            ng = int(max(0, min(255, (g - w_bg * cg) / w_fg)))
+                            nb = int(max(0, min(255, (b - w_bg * cb) / w_fg)))
+                            na = int(max(0, min(255, a * w_fg)))
+                            updates.append((x, y, (nr, ng, nb, na), na < 25))
+        for x, y, col, is_rem in updates:
+            px[x, y] = col
+            if is_rem:
+                removed[y][x] = True
+
+    im.save(dst_path)
+
+
 def pack_hmod(src_dir: Path, out_file: Path):
     out_file.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(out_file, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
@@ -317,6 +510,10 @@ def main():
         CONTENT / "data/minecraft/tags/damage_type/bypasses_armor.json",
         {"replace": False, "values": ["elitex:bullet_void"]},
     )
+    write_json(
+        CONTENT / "data/minecraft/tags/damage_type/bypasses_cooldown.json",
+        {"replace": False, "values": ["elitex:bullet", "elitex:bullet_void"]},
+    )
 
     def write_item_2d_assets(item_id: str, icon_src: Path | None):
         write_json(
@@ -330,7 +527,7 @@ def main():
         dst = CONTENT / "assets/elitex/textures/item" / f"{item_id}.png"
         dst.parent.mkdir(parents=True, exist_ok=True)
         if icon_src and icon_src.exists():
-            shutil.copy2(icon_src, dst)
+            clean_item_icon(icon_src, dst)
         else:
             shutil.copy2(SRC / "assets/elitex/textures/ammo/slot/rifles_ammo.png", dst)
 

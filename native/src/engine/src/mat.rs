@@ -229,8 +229,8 @@ pub fn lerp_rigid(result: &mut Mat4, from: &Mat4, to: &Mat4, alpha: f32) {
     result.rotate(q_slerp(QUAT_ID, relative, alpha));
 }
 
-/// TACZ's `SecondOrderDynamics`, stepped at 20 Hz as its worker thread steps it: a spring that
-/// follows a target with a little overshoot (aiming, jumping sway).
+/// Second-order spring dynamics (used for smooth ADS & jump weapon sway).
+/// Integrated continuously with fine sub-stepping so transitions stay silky-smooth at any FPS.
 #[derive(Clone, Debug)]
 pub struct Dynamics {
     k1: f32,
@@ -249,28 +249,38 @@ impl Dynamics {
         Dynamics { k1: z / (pi * f), k2: 1.0 / ((2.0 * pi * f) * (2.0 * pi * f)), k3: r * z / (2.0 * pi * f), py: x0, pyd: 0.0, px: x0, target: x0, clock: 0.0 }
     }
 
-    /// Advances to `now` (seconds) toward `target` and returns the smoothed value.
+    /// Advances continuously to `now` (seconds) toward `target` and returns the smoothed value.
     pub fn update(&mut self, target: f32, now: f64) -> f32 {
         self.target = target;
-        if self.clock == 0.0 || now - self.clock > 1.0 {
+        if self.clock == 0.0 || now < self.clock || now - self.clock > 1.0 {
             self.clock = now;
+            self.px = target;
+            return self.py;
         }
-        let mut steps = 0;
-        while now - self.clock >= 0.05 && steps < 20 {
-            self.clock += 0.05;
-            steps += 1;
-            let t = 0.05;
-            let xd = (self.target - self.px) / t;
-            let y = self.py + t * self.pyd;
-            self.pyd += t * (self.px + self.k3 * xd - self.py - self.k1 * self.pyd) / self.k2;
-            self.px = self.target;
-            self.py = y;
+        let total_dt = (now - self.clock) as f32;
+        if total_dt <= 1e-6 {
+            return self.py;
         }
+        self.clock = now;
+        // Sub-step at <= 1/240 s so integration is unconditionally stable and completely free
+        // of 20 Hz staircase stutter at 60 / 120 / 144 / 240+ FPS.
+        let steps = ((total_dt * 240.0).ceil() as usize).clamp(1, 64);
+        let t = total_dt / (steps as f32);
+        let k2_stable = self.k2.max(t * t * 0.5 + t * self.k1 * 0.5).max(t * self.k1);
+        let x0 = self.px;
+        let dx = target - x0;
+        let xd = dx / total_dt;
+        for i in 1..=steps {
+            let x = x0 + dx * (i as f32 / steps as f32);
+            self.py += t * self.pyd;
+            self.pyd += t * (x + self.k3 * xd - self.py - self.k1 * self.pyd) / k2_stable;
+        }
+        self.px = target;
         if !self.py.is_finite() || !self.pyd.is_finite() {
             self.py = target;
             self.pyd = 0.0;
         }
-        self.py + 0.05 * self.pyd
+        self.py
     }
 }
 
@@ -326,5 +336,18 @@ mod tests {
             v = d.update(1.0, 1.0 + i as f64 * 0.05);
         }
         assert!(close(v, 1.0), "{v}");
+    }
+
+    #[test]
+    fn dynamics_is_smooth_at_high_fps() {
+        let mut d = Dynamics::new(1.8, 1.05, 0.4, 0.0);
+        let mut prev = d.update(0.0, 1.0);
+        for i in 1..=24 {
+            let t = 1.0 + i as f64 / 120.0;
+            let target = (i as f32 / 24.0).min(1.0);
+            let cur = d.update(target, t);
+            assert!(cur > prev, "frame {i} stalled: prev={prev} cur={cur}");
+            prev = cur;
+        }
     }
 }

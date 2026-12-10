@@ -1,56 +1,58 @@
 # Elite X Quality Guns — Horizon (Rust 26.3)
 
-Port completo em Rust do **Elite X Quality Guns** para o **[Horizon](https://playhorizon.dev)** (Minecraft 26.3 em Rust) — agora em **um único arquivo `.hmod` (30,24 MiB)** com o motor Rust + todos os assets juntos!
+🌐 **English** | [Português (BR)](README.pt-BR.md)
 
-📦 **Download direto:** **[Release v0.3.1](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
+Complete Rust port of **Elite X Quality Guns** for **[Horizon](https://playhorizon.dev)** (Minecraft 26.3 in Rust) — packaged in a **single all-in-one `.hmod` file (~30 MiB)** containing the native Rust engine and all game assets together.
 
-## Instalação fácil pelo Horizon Launcher (sem terminal / sem código)
+📦 **Direct download:** **[Latest Release (v0.3.2)](https://github.com/Ghost-cpu-lab/elitex-horizon/releases/latest)**
 
-### Opção 1 — Pela loja oficial do Horizon (quando aprovado no registro)
-1. Abra o **Horizon Launcher** e selecione sua instância.
-2. Vá em **Mods → Horizon** e pesquise **Elite X Quality Guns**.
-3. Clique em **Install** → **Build** → **Play**!
+## Easy Installation via Horizon Launcher (no terminal required)
 
-### Opção 2 — Direto do GitHub (funciona agora mesmo!)
-1. Abra o **Horizon Launcher** e selecione sua instância.
-2. Vá na aba **Mods** e clique em **Add from GitHub** (*Adicionar do GitHub*).
-3. Cole este link:
+### Option 1 — From the official Horizon mod store (once approved)
+1. Open the **Horizon Launcher** and select your instance.
+2. Go to **Mods → Horizon** and search for **Elite X Quality Guns**.
+3. Click **Install** → **Build** → **Play**!
+
+### Option 2 — Direct from GitHub (works right now!)
+1. Open the **Horizon Launcher** and select your instance.
+2. Open the **Mods** tab and click **Add from GitHub**.
+3. Paste this repository URL:
    ```text
    https://github.com/Ghost-cpu-lab/elitex-horizon
    ```
-4. Aceite o aviso de mod nativo, clique em **Install** → **Build** → **Play**!
+4. Accept the native mod prompt, then click **Install** → **Build** → **Play**!
 
-> **Dica:** se o launcher avisar que *"mod tools aren't ready yet"* porque a instância está em uma versão `-mirror`, troque a versão da instância para **`nightly-2026-12-06-11cd443`** e clique em **Build** novamente.
+> **Tip:** If the launcher says *"mod tools aren't ready yet"* because your instance is on an older `-mirror` build, switch the instance version to **`nightly-2026-12-06-11cd443`** and click **Build** again.
 
-## O que está incluído
-- **47 armas 3D** com modelos Bedrock `.geo.json`, texturas UV, braços do jogador alinhados e peças `*_illuminated` que brilham no escuro
-- **Balística real** (velocidade, gravidade, atrito, queda de dano por distância, perfuração, headshot e divisão de dano normal / armor-piercing)
-- **Animações Bedrock completas** (`draw`, `shoot`, `shoot_last`, `shoot_left`/`right`, `reload_tactical`, `reload_empty`, recarga cartucho a cartucho com loop, `bolt`, `inspect`, `walk_*`, `run_*`, seletor de modo de tiro, câmera e estabilização ADS)
-- **VFX completos:** muzzle flash 2 camadas em brilho máximo, ejeção 3D de cápsulas girando, fumaça no cano, traçantes 3D, raios zigue-zague (Wunderwaffe / Cajado Elétrico), anéis de plasma (Ray Gun), laser carmesim (Ray Gun Mk2), partículas elementais e explosões
-- **Bancada de Armas 3D funcional (`elitex:elitebench`):** clique direito abre a GUI tática com 9 abas, 83 receitas (47 armas, 20 munições e 16 acessórios), stats da arma, contagem ao vivo do inventário e fabricação validada no servidor
-- **571 sons `.ogg`** sincronizados com eventos de tiro, recarga e keyframes de animação
+## What's Included
+- **47 3D firearms** with Bedrock `.geo.json` models, clean transparent inventory icons, UV textures, aligned first-person player arms, full 3D third-person rendering, and fullbright `*_illuminated` parts
+- **Kinetic ballistics** (muzzle velocity, gravity, drag, damage falloff, piercing, headshots, armor-piercing damage split, and full-auto hit registration with cooldown bypass)
+- **Complete Bedrock animations** (`draw`, `shoot`, `shoot_last`, `shoot_left`/`right`, `reload_tactical`, `reload_empty`, shell-by-shell reload loops, `bolt`, `inspect`, `walk_*`, `run_*`, fire-mode selector, camera kick, and smooth high-FPS ADS transitions)
+- **Visual effects:** 2-layer fullbright muzzle flashes, 3D spinning shell ejection, barrel smoke, 3D glowing tracers, chain lightning (Wunderwaffe / Electric Staff), plasma rings (Ray Gun), crimson laser (Ray Gun Mk2), elemental effects, and AoE explosions
+- **Functional 3D Gun Smith Table (`elitex:elitebench`):** craft the bench on a normal Crafting Table (unlocked in the Recipe Book), then right-click either block of the 2-block bench to open the tactical crafting GUI with 9 category tabs, 83 recipes (47 weapons, 20 ammo types, 16 attachments), weapon stats, clickable ammo lookup, live inventory counts, and server-validated crafting
+- **571 `.ogg` sounds** synchronized with firing, reloading, dry-fire, hitmarkers, and animation keyframes
 
-## Controles
-- **Clique esquerdo:** Atirar
-- **Clique direito:** Mirar (ADS com zoom)
-- **`R`:** Recarregar
-- **`G`:** Trocar modo de tiro (`SEMI` / `AUTO` / `RAJADA`)
-- **`H`:** Inspecionar arma
-- **Clique direito na Bancada de Armas:** Abrir menu de fabricação
+## Controls
+- **Left Click:** Shoot
+- **Right Click:** Aim Down Sights (ADS with zoom)
+- **`R`:** Reload
+- **`G`:** Switch fire mode (`SEMI` / `AUTO` / `BURST`)
+- **`H`:** Inspect weapon
+- **Right Click on the Gun Smith Table:** Open the weapon crafting menu
 
-## Instalação alternativa via CLI (opcional)
-Se preferir instalar pelo terminal em uma instância específica:
+## Alternative CLI Installation (optional)
+To install from a terminal into a specific Horizon instance:
 ```bash
-horizon-launcher mods add-github https://github.com/Ghost-cpu-lab/elitex-horizon --instance MINHA_INSTANCIA --trust-native-code
-horizon-launcher native-build --instance MINHA_INSTANCIA --version nightly-2026-12-06-11cd443 --trust-native-code
+horizon-launcher mods add-github https://github.com/Ghost-cpu-lab/elitex-horizon --instance MY_INSTANCE --trust-native-code
+horizon-launcher native-build --instance MY_INSTANCE --version nightly-2026-12-06-11cd443 --trust-native-code
 ```
 
-Ou usando o script local:
+Or using the included helper script:
 ```bash
-./install.sh MINHA_INSTANCIA
+./install.sh MY_INSTANCE
 ```
 
-## Créditos e Licença
-- **Código Rust (engine, renderizador 3D, animações, VFX, bancada e ferramentas):** MIT — por **Wess2**.
-- **Mod original e assets (*Elite X Quality Guns*):** **Argos Williams / ElitexUltraStudios** ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns)), licença *All Rights Reserved, Creative Commons Attribution*.
-  > **Aviso:** conforme a [política do Horizon Mods](https://github.com/horizon-rust/horizon-mods/blob/main/MOD-POLICY.md), para distribuir assets do mod original na loja oficial do Horizon é necessário anexar autorização por escrito do autor original. O código nativo em Rust é 100% autoral sob licença MIT.
+## Credits & License
+- **Rust code (engine, 3D renderer, animations, VFX, Gun Smith Table, and tooling):** MIT — by **Wess2**.
+- **Original mod & assets (*Elite X Quality Guns*):** **Argos Williams / ElitexUltraStudios** ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/elite-x-quality-guns)), licensed under *All Rights Reserved / Creative Commons Attribution*.
+  > **Notice:** Per the [Horizon Mods Policy](https://github.com/horizon-rust/horizon-mods/blob/main/MOD-POLICY.md), distributing original third-party mod assets in the official Horizon store requires written permission from the original author. All native Rust code in this repository is 100% original under the MIT license.

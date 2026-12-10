@@ -29,6 +29,9 @@ pub fn register(r: &mut dyn Registrar) {
 
 const DAMAGE: &str = "elitex:bullet";
 const DAMAGE_ARMOR_PIERCING: &str = "elitex:bullet_void";
+/// Global kinetic bullet damage multiplier so firearms feel punchy against Minecraft mobs
+/// (e.g. AK-47 ~13.5 body / ~20.2 headshot -> ~8 body shots for a 100 HP Iron Golem).
+pub const DAMAGE_MULTIPLIER: f64 = 1.5;
 /// Bullets are followed this far at most, whatever their life.
 const MAX_DISTANCE: f64 = 400.0;
 
@@ -127,12 +130,14 @@ pub fn shoot(host: &mut dyn ServerHost, player: PlayerRef, shot: &Shoot) {
         return;
     };
     let max_ticks = (data.bullet.life * 20.0).ceil().clamp(1.0, 400.0) as u32;
+    // In TaCZ JSONs, multi-pellet shotguns store total blast damage across all pellets.
+    let pellet_damage_mod = DAMAGE_MULTIPLIER / (data.bullet.bullet_amount.max(1) as f64);
     let mut marker: Option<HitMarker> = None;
     for dir in pellets {
         let velocity = ballistics::muzzle_velocity(data, dir);
         let (entity_hits, end_point, hit_kind) = {
             let mut world = LevelWorld { host: &*host, level, shooter: player.entity(), seen: HashMap::new() };
-            let impacts = ballistics::trace(data, origin, velocity, &mut world, max_ticks, MAX_DISTANCE, 1.0);
+            let impacts = ballistics::trace(data, origin, velocity, &mut world, max_ticks, MAX_DISTANCE, pellet_damage_mod);
             let mut end_point: Option<V3> = None;
             let mut hit_kind = super::vfx::HIT_AIR;
             let mut hits = Vec::new();
@@ -251,20 +256,26 @@ fn hurt(host: &mut dyn ServerHost, player: PlayerRef, gun: &Gun, target: EntityR
     living.health(host).filter(|h| *h > 0.0)?;
     let shooter = player.entity();
     let mut landed = false;
+    let mut missing_damage_type = false;
     for (kind, amount) in [(DAMAGE, damage.normal), (DAMAGE_ARMOR_PIERCING, damage.armor_piercing)] {
         if amount <= 0.0 {
             continue;
         }
-        // TACZ clears the hurt cooldown: every bullet of a fast gun counts.
+        // Clear the hurt cooldown before each bullet hit so rapid full-auto & multi-pellet rounds never drop.
         target.set_invulnerable_time(host, 0);
         match target.hurt(host, kind, amount as f32, Some(shooter), Some(shooter)) {
             Some(true) => landed = true,
             Some(false) => {}
             None => {
-                // The content mod's damage types are missing: still hurt, as the player.
-                landed |= target.hurt(host, "minecraft:player_attack", amount as f32, Some(shooter), Some(shooter)) == Some(true);
+                missing_damage_type = true;
+                break;
             }
         }
+    }
+    if missing_damage_type {
+        // Fallback if custom damage types are missing: apply the full combined damage in one call.
+        target.set_invulnerable_time(host, 0);
+        landed |= target.hurt(host, "minecraft:player_attack", damage.total() as f32, Some(shooter), Some(shooter)) == Some(true);
     }
     target.set_invulnerable_time(host, 0);
     if !landed {
